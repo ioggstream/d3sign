@@ -21,5 +21,5 @@ packager rejects relative links in a README when the manifest names no repositor
 ```sh
 cd vscode && npm install    # once, creates package-lock.json
 sh vscode/build.sh          # from the repository root; needs docker
-code --install-extension vscode/d3sign.vsix
+code --install-extension vscode/d3sign-*.vsix
 ```

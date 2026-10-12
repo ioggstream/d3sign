@@ -23,8 +23,8 @@ COPY --chown=node:node app/src app/src
 COPY --chown=node:node app/config app/config
 COPY --chown=node:node LICENSE vscode/LICENSE
 COPY --chown=node:node vscode vscode
-RUN cd vscode && npm run build && npm run package && mv d3sign.vsix /home/node/out/
+RUN cd vscode && npm run build && npm run package && mv d3sign-*.vsix /home/node/out/
 
 # Only the .vsix leaves the build: `docker build --output` copies this stage.
 FROM scratch AS artifact
-COPY --from=build /home/node/out/d3sign.vsix /
+COPY --from=build /home/node/out/*.vsix /
