@@ -59,6 +59,33 @@ describe('buildStyle in colour mode', () => {
     expect(resolve(fill, element({ coreCategory: 'Plan' }))).toBe(CATEGORY_COLORS.Plan);
   });
 
+  it('draws an analytic technique apart from the rest of the Plan branch', () => {
+    const fill = ruleFor(style, 'node').style['background-color'];
+    const detection = element({ typeName: 'AnalyticTechnique', coreCategory: 'Plan' });
+    expect(resolve(fill, detection)).toBe(nodeColor(detection));
+    expect(resolve(fill, detection)).not.toBe(CATEGORY_COLORS.Plan);
+  });
+
+  it('keeps offensive red even over an analytic technique', () => {
+    const detection = element({ typeName: 'AnalyticTechnique', coreCategory: 'Plan', offensive: true });
+    expect(nodeColor(detection)).toBe(nodeColor(element({ coreCategory: 'Plan', offensive: true })));
+  });
+
+  it('draws a subclass of analytic technique the same way', () => {
+    const analytic = nodeColor(element({ typeName: 'AnalyticTechnique', coreCategory: 'Plan' }));
+    expect(nodeColor(element({ typeName: 'MachineLearning', coreCategory: 'Plan' }))).toBe(analytic);
+    expect(nodeColor(element({ typeName: 'StatisticalMethod', coreCategory: 'Plan' }))).toBe(analytic);
+  });
+
+  it('leaves the rest of the Plan branch green', () => {
+    expect(nodeColor(element({ typeName: 'FileEviction', coreCategory: 'Plan' }))).toBe(CATEGORY_COLORS.Plan);
+  });
+
+  it('recognises an analytic technique compounded with another class', () => {
+    const compound = element({ typeNames: ['File', 'AnalyticTechnique'], coreCategory: 'Plan' });
+    expect(nodeColor(compound)).toBe(nodeColor(element({ typeName: 'AnalyticTechnique', coreCategory: 'Plan' })));
+  });
+
   it('draws no icon even when the set is loaded', () => {
     expect(ruleFor(style, 'node[typeName]')).toBeUndefined();
     expect(ruleFor(style, 'node[isContainer][typeName]')).toBeUndefined();

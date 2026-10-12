@@ -6,6 +6,7 @@
  * cytoscape instance: `buildStyle` is a pure function of its two arguments.
  */
 
+import { getParents } from '../editor/d3fendHierarchy.js';
 import { composeIconUri } from './icons.js';
 import {
   CONTAINER_INSET,
@@ -52,6 +53,17 @@ const DEFAULT_CATEGORY_COLOR = '#868e96';
  * other node style uses it.
  */
 const OFFENSIVE_COLOR = '#e03131';
+
+/**
+ * d3f:AnalyticTechnique and its subclasses — a computer examining information with
+ * mathematical methods to find patterns (machine learning, statistics, symbolic
+ * logic) — drawn apart from the rest of the Plan branch they inherit, the same way
+ * OFFENSIVE_COLOR singles out an attack irrespective of branch.
+ *
+ * Lime because it is the one hue gap left between the Event amber and the Plan
+ * green: every blue, teal and violet is already a category.
+ */
+const ANALYTIC_TECHNIQUE_COLOR = '#608134';
 
 /**
  * Colour of a tactical-verb link (`d3f:hardens`, `d3f:detects`, … — the bucket
@@ -177,12 +189,41 @@ const FOLD_GHOST_OFFSET = 4;
 export const categoryColor = (coreCategory) => CATEGORY_COLORS[coreCategory] ?? DEFAULT_CATEGORY_COLOR;
 
 /**
+ * Whether a D3FEND local name is d3f:AnalyticTechnique or below it. Every parent is
+ * followed, not just the first: a class reaching it through a second parent is still
+ * one. Memoised per name, since `nodeColor` runs on every redraw of every node.
+ */
+const analyticByName = new Map();
+function isAnalyticClass(localName) {
+  if (analyticByName.has(localName)) return analyticByName.get(localName);
+  const seen = new Set();
+  const queue = [`d3f:${localName}`];
+  let found = false;
+  while (queue.length && !found) {
+    const qname = queue.shift();
+    if (seen.has(qname)) continue;
+    seen.add(qname);
+    if (qname === 'd3f:AnalyticTechnique') found = true;
+    else queue.push(...getParents(qname));
+  }
+  analyticByName.set(localName, found);
+  return found;
+}
+
+/** True for a node any of whose D3FEND classes is an analytic technique. */
+const isAnalyticTechnique = (element) =>
+  (element.data('typeNames') ?? [element.data('typeName')].filter(Boolean)).some(isAnalyticClass);
+
+/**
  * The colour of one node: its branch colour, unless it is an offensive technique.
  * Every place a node says its colour — the fill, the icon tint, the icon chip's
  * border, a folded ghost — goes through this, so an attack is red in all of them.
  */
-export const nodeColor = (element) =>
-  element.data('offensive') ? OFFENSIVE_COLOR : categoryColor(element.data('coreCategory'));
+export const nodeColor = (element) => {
+  if (element.data('offensive')) return OFFENSIVE_COLOR;
+  if (isAnalyticTechnique(element)) return ANALYTIC_TECHNIQUE_COLOR;
+  return categoryColor(element.data('coreCategory'));
+};
 
 /**
  * The icon URI for an element, or undefined when its classes resolve to none.
