@@ -72,8 +72,8 @@ const EDGE_STYLE_OPTIONS = [
     hint: 'Straight segments with rounded corners, routed freely rather than along the axes',
   },*/
   {
-    value: 'straight',
-    label: 'Straight',
+    value: 'bezier',
+    label: 'Curved',
     hint: 'One straight line per link; links sharing a pair of nodes lie on top of each other',
   },
 ];
@@ -274,6 +274,16 @@ export function renderPrefsPanel(host, prefs, onChange, { bulkHost } = {}) {
   orientLabel.title =
     'Draws each link in the direction the flow runs, using its inverse name where that is backwards from the triple';
   addRow(list, 'prefs-row', orientLabel);
+
+  const readsLabel = document.createElement('label');
+  const readsToggle = document.createElement('input');
+  readsToggle.type = 'checkbox';
+  readsToggle.checked = prefs.readsAsDataFlow;
+  readsToggle.addEventListener('change', () => emit({ readsAsDataFlow: readsToggle.checked }));
+  readsLabel.append(readsToggle, ' Draw reads as data flow');
+  readsLabel.title =
+    'Draws each reading link from what is read to the reader, keeping the predicate as written';
+  addRow(list, 'prefs-row', readsLabel);
 
   host.appendChild(list);
 }

@@ -1,5 +1,30 @@
 import { describe, it, expect } from 'vitest';
-import { anchoredViewport } from '../src/viz/viewAnchor.js';
+import { anchoredViewport, nodeNearestCentre } from '../src/viz/viewAnchor.js';
+
+describe('nodeNearestCentre', () => {
+  const extent = { x1: 0, y1: 0, x2: 200, y2: 100 };
+
+  it('is null with no nodes', () => {
+    expect(nodeNearestCentre([], extent)).toBeNull();
+  });
+
+  it('picks the node closest to the centre of the extent', () => {
+    const nodes = [
+      { id: 'far', x: 0, y: 0 },
+      { id: 'near', x: 110, y: 45 },
+      { id: 'outside', x: 500, y: 50 },
+    ];
+    expect(nodeNearestCentre(nodes, extent)).toBe('near');
+  });
+
+  it('keeps the first of two equally close nodes', () => {
+    const nodes = [
+      { id: 'left', x: 90, y: 50 },
+      { id: 'right', x: 110, y: 50 },
+    ];
+    expect(nodeNearestCentre(nodes, extent)).toBe('left');
+  });
+});
 
 describe('anchoredViewport', () => {
   it('keeps the zoom it was given', () => {

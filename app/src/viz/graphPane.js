@@ -30,7 +30,7 @@ import { loadIconSet } from './icons.js';
 import { edgeMenuItems, nodeMenuItems } from './nodeMenu.js';
 import { matchNodes } from './nodeSearch.js';
 import { directionalFlow } from './pathFocus.js';
-import { anchoredViewport } from './viewAnchor.js';
+import { anchoredViewport, nodeNearestCentre } from './viewAnchor.js';
 
 cytoscape.use(elk);
 
@@ -561,6 +561,26 @@ export function createGraphPane(host, {
   }
 
   /**
+   * The node a change that is not about any one node should keep still: the
+   * selected node while it is on screen, else the leaf nearest the pane's centre.
+   * Null on an empty drawing, which leaves `restoreAnchor` to fit.
+   */
+  function viewAnchorNode() {
+    const extent = cy.extent();
+    const onScreen = (node) => {
+      const { x, y } = node.position();
+      return x >= extent.x1 && x <= extent.x2 && y >= extent.y1 && y <= extent.y2;
+    };
+    const selected = cy.$('node:selected').filter(onScreen);
+    if (selected.nonempty()) return selected[0].id();
+    const leaves = cy.nodes().filter((node) => !node.isParent());
+    return nodeNearestCentre(
+      leaves.map((node) => ({ id: node.id(), ...node.position() })),
+      extent,
+    );
+  }
+
+  /**
    * The drawn graph as plain records, which is what the graph walks take: they are pure
    * functions of a shape, testable without a cytoscape instance (viz/tierLayers.js,
    * viz/pathFocus.js).
@@ -1050,6 +1070,7 @@ export function createGraphPane(host, {
       const { elements, stats } = toCytoscapeElements(model, filterState, {
         collapseArtifactPaths: prefs.collapseArtifactPaths,
         orientByFlow: prefs.orientByFlow,
+        readsAsDataFlow: prefs.readsAsDataFlow,
         locationView: prefs.locationView,
       });
       // A node removed under the pointer never fires `mouseout`, so its cursor
@@ -1092,18 +1113,24 @@ export function createGraphPane(host, {
      * Applies new visualization preferences. Always restyles; only re-runs the
      * layout for the preferences that change how much room a node needs, since
      * a re-run discards the positions the user may have dragged nodes into.
+     *
+     * Neither path refits: a restyle leaves the pan and zoom alone, and a re-run
+     * is anchored on `viewAnchorNode()`, the way a fold is.
      */
     setPrefs(next) {
       const needsLayout = LAYOUT_AFFECTING.some((key) => next[key] !== prefs[key]);
       prefs = next;
       cy.style(buildStyle(prefs, iconSet));
-      if (needsLayout) runLayout();
+      if (needsLayout) runLayout(captureAnchor(viewAnchorNode()));
       else {
         // Not every restyle changes the band, but a stylesheet swap re-applies
         // `min-height` from the sheet, so the bypass has to be written back.
         applyContainerBands();
-        cy.fit(undefined, 20);
       }
+    },
+    /** The node a view-wide change should keep still; see `update`'s `anchorNode`. */
+    viewAnchorNode() {
+      return viewAnchorNode();
     },
     /**
      * Starts the reading from this node: it is pinned to the leftmost layer and

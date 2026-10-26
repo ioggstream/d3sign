@@ -115,6 +115,7 @@ export function normalizePrefs(prefs) {
   // no vocabulary to record.
   merged.collapseArtifactPaths = Boolean(merged.collapseArtifactPaths);
   merged.orientByFlow = Boolean(merged.orientByFlow);
+  merged.readsAsDataFlow = Boolean(merged.readsAsDataFlow);
   return merged;
 }
 

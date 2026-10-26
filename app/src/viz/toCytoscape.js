@@ -34,6 +34,11 @@
  * edge panel still reports how the triple was written. An explicit swap always
  * wins over the default.
  *
+ * `viewOptions.readsAsDataFlow` draws every reading link (rdf/predicateEffect.js)
+ * from the end that is read to the reader, labelled as written: `b d3f:reads a`
+ * is drawn `a o--reads-- b`. It reads the edge's `effectRole`, not its predicate,
+ * and it overrides both the swap and `orientByFlow` for those links.
+ *
  * Returns `{ elements, stats }`, where stats reports shown-vs-total nodes and
  * links so the header chips can show the effect of the active filters.
  */
@@ -464,13 +469,20 @@ export function toCytoscapeElements(model, filterState, viewOptions = {}) {
     // a user who swaps a flow-oriented link back gets 'forward' recorded, and
     // that must not read as "unset" and be re-oriented on the next render.
     const dir = direction.get(edge.predicate) ?? defaultDirectionFor(edge);
-    const showInverse = dir === 'inverse' && edge.inverse;
+    // `readsAsDataFlow` fixes a reading link outright: from the end that is read
+    // to the reader, labelled as written. It decides the drawn direction, so it
+    // wins over both the swap and `orientByFlow`.
+    const readFlow =
+      Boolean(viewOptions.readsAsDataFlow) && edge.effectRole?.effect === 'reading' && !edge.collapsed;
+    const showInverse = readFlow
+      ? edge.effectRole.affectedEnd === 'object'
+      : Boolean(dir === 'inverse' && edge.inverse);
     const fromIri = showInverse ? edge.to : edge.from;
     const toIri = showInverse ? edge.from : edge.to;
     // A collapsed path is labelled with its payload, which is the fact the
     // collapse removed from the drawing. It has no inverse and its predicate is
     // synthetic, so `dir` above is always 'forward': `s` cannot flip it.
-    let predicateLabel = showInverse ? edge.inverse : edge.predicate;
+    let predicateLabel = showInverse && !readFlow ? edge.inverse : edge.predicate;
     if (edge.collapsed) predicateLabel = edge.collapsed.label;
     // What decides that two links are one drawing. Namespaced for a collapsed
     // path so a node labelled like a CURIE cannot land in a predicate's group.
@@ -497,6 +509,7 @@ export function toCytoscapeElements(model, filterState, viewOptions = {}) {
       // inverse has just exchanged the ends, so it moves with them.
       effect: edge.effectRole?.effect || null,
       effectEnd: drawnEffectEnd(edge.effectRole, showInverse),
+      readFlow,
       // The same relation can be asserted in more than one visible graph, and a
       // fold can bring several child links to the same place: both land on one id.
       baseId: `${source}->${target}:${groupToken}`,
@@ -549,6 +562,8 @@ export function toCytoscapeElements(model, filterState, viewOptions = {}) {
       // `bidirectional` already follow: a cytoscape `edge[attr]` selector — and
       // the layout's cycle-breaking hook — tests for the key, not its value.
       ...(first.edge.sequence ? { sequence: true } : {}),
+      // Drawn from the read end to the reader; graphStyle.js drops its head.
+      ...(first.readFlow ? { readFlow: true } : {}),
     };
 
     if (group.some((item) => item.derived) || back.some((item) => item.derived)) {

@@ -167,6 +167,10 @@ Pros:
   triplet of magic numbers invited.
 - The icon set can grow upstream with no change here, and every subclass of a
   newly-iconified class picks it up through the hierarchy walk.
+- A preference change keeps the reader's pan and zoom. A restyle leaves the
+  viewport alone; a relayout or a rebuild of the elements is anchored, as a
+  fold is, on the selected node while it is on screen, else on the leaf nearest
+  the pane's centre (viz/viewAnchor.js). It refits only when that node is gone.
 
 Cons:
 

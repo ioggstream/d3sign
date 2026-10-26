@@ -620,6 +620,16 @@ export function buildStyle(prefs, iconSet = null) {
     },
   });
 
+  // A reading link drawn as data flow (toCytoscape.js, `readsAsDataFlow`) runs from
+  // the read end, which carries the circle, to the reader, which carries nothing:
+  // `a o--reads-- b`.
+  style.push({
+    selector: 'edge[?readFlow]',
+    style: {
+      'target-arrow-shape': 'none',
+    },
+  });
+
   // The link kind rides on every edge from toCytoscape.js, so a tactical verb is
   // recognisable without reading its label — which the edge-label preference may
   // well have turned off. Two kinds are coloured and the rest keep the neutral grey:

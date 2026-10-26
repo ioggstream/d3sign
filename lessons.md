@@ -109,6 +109,23 @@ task. Add every new entry to one topic below.
 - [First CI and Pages deploy](#2026-08-28--first-ci-build--github-pages-deploy-zizmor-clean)
 - [Per-branch Pages previews](#2026-08-28--per-branch-pages-previews-and-why-deploy-pages-cannot-do-it)
 - [One variable drives the D3FEND release](#2026-09-08--the-header-states-the-d3fend-release-and-one-variable-drives-it)
+- [The .vsix name was hardcoded in three places](#2026-10-12--the-vsix-name-was-hardcoded-in-three-places-not-one)
+
+## 2026-10-12 — the .vsix name was hardcoded in three places, not one
+
+Task: version the packaged VS Code extension from `package.json`'s `version`
+field instead of a fixed `d3sign.vsix`.
+
+`vscode/package.json`'s `package` script passed `-o d3sign.vsix` to `vsce package`, overriding vsce's own default naming. Dropping `-o` lets vsce name
+the file `${name}-${version}.vsix` from the manifest it already reads, so
+bumping `version` is the only step needed going forward.
+
+The filename was also hardcoded in two consumers that do not read
+`package.json`: `Dockerfile` (`mv d3sign.vsix` and the `scratch` stage's
+`COPY --from=build`) and `README.md`'s install command. Both now use the glob
+`d3sign-*.vsix`, which also matches the Dockerfile `COPY` wildcard semantics
+docker already supports. `*.vsix` was already gitignored, so no file rename
+needed cleanup.
 
 ## 2026-09-01 — a hierarchy walk moved inside the wrong GRAPH block empties a NOT EXISTS
 
@@ -2370,3 +2387,58 @@ Task: selecting a node should highlight all its links and leave other nodes alon
   for free.
 - Overlay halo + `z-index`, no `line-color`/`width`/`opacity`: those already encode
   kind, fold count and effect (same reasoning as `edge:selected`).
+
+## 2026-10-12 — a single D3FEND class gets its own node colour
+
+Task: `d3f:AnalyticTechnique` should draw apart from the rest of the Plan branch.
+
+- **Per-class override, not a new core category.** `nodeColor` (graphStyle.js)
+  already has one: `offensive` forces red regardless of branch. Added
+  `ANALYTIC_TECHNIQUE_COLOR` the same way, checked before falling back to
+  `categoryColor(coreCategory)` and after the offensive check (an attack still
+  reads red). No change to `coreCategoryOf` (rdf/graphModel.js) or
+  `CATEGORY_COLORS` — this is one class, not a branch.
+- **Check both `typeName` and `typeNames`.** toCytoscape.js only sets
+  `typeNames` on a compound node (more than one D3FEND class); a single-class
+  node carries just `typeName`. Missing either one would silently drop the
+  colour on compound icons.
+- **Review fixes.** (1) First pick `#4263eb` was a neighbouring shade of the
+  Artifact `#4c6ef5`; I had told the user it was distinct without comparing hex
+  values. Check a new colour against every entry of `CATEGORY_COLORS` and the role
+  colours before offering it. Now lime `#66a80f`, the one free hue gap. (2) Inserting
+  a helper between a JSDoc and its function silently re-attaches the doc. (3) Write
+  a class comment from the ontology definition (`d3fend-metadata.json`), not from
+  the name. (4) An exact-name match misses the subtree (`MachineLearning`,
+  `StatisticalMethod`, `SymbolicLogic`, …); `getParents` from
+  editor/d3fendHierarchy.js, already used by viz/icons.js, gives an all-parents
+  walk, memoised per name.
+
+## 2026-10-14 — View settings keep the pan and zoom
+
+Task: changing a View-chip preference must not reset the viewport.
+
+- **Three paths refit, not one.** Restyle (`setPrefs` called `cy.fit`), relayout
+  (`runLayout()` without an anchor fits on `layoutstop`) and rebuild
+  (`renderGraph()` without `pendingViewAnchor`). Each needed its own fix.
+- **Reuse the fold anchor.** `captureAnchor`/`restoreAnchor` already keep a node
+  under its pixel; the only new piece is choosing the node when the user did not
+  pick one (`nodeNearestCentre`, pure and tested).
+- **Capture before mutating.** The rebuild anchor is read before `setPrefs`,
+  whose relayout would otherwise move the nodes it picks from.
+
+## 2026-10-14 — draw reading links as data flow (ADR 0045)
+
+Task: a flag that draws `b d3f:reads a` as `a o--reads-- b`, view-only.
+
+- **"Orient links along the flow" looked like a no-op.** It only flips
+  `FLOW_REVERSED` predicates (`executes`, `manages`, `accessed-by`, …), and most
+  diagrams use forward ones (`reads`, `writes`, `creates`). To see it work, use
+  004-data-pipeline.md or local-git.md (`accessed-by`), or 001-tutorial.md (`executes`).
+- **"Don't touch the RDF" means don't edit the rdf/ tables.** flowPolarity.js
+  only tags model edges and never changes triples, but the user read a change to
+  it as an RDF change. The fix went in viz/toCytoscape.js and reads `effectRole`,
+  which `graphModel.js` already sets, so the view still names no predicate (ADR 0014).
+- **Ask for the drawing, not the words.** "Orient reads from content to reader"
+  could mean several placements of the label, the circle and the arrowhead. The
+  user's own triples plus their ASCII drawing settled it in one round.
+- **No `npx` on the host.** The app's tests run in docker or on the user's side.

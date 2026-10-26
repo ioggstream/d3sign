@@ -521,10 +521,13 @@ export function mountGraphView(host, shell) {
     const rebuild =
       next.collapseArtifactPaths !== prefs.collapseArtifactPaths ||
       next.orientByFlow !== prefs.orientByFlow ||
+      next.readsAsDataFlow !== prefs.readsAsDataFlow ||
       // Absorbing a location link removes it and sometimes the place it pointed at,
       // and the box view reparents on top of that, so a restyle would leave the old
       // drawing on screen (docs/adr/0036-location-pins.md).
       next.locationView !== prefs.locationView;
+    // Read before setPrefs, whose relayout moves the nodes this picks from.
+    if (rebuild) pendingViewAnchor = graphPane.viewAnchorNode();
     prefs = next;
     savePrefs(next);
     graphPane.setPrefs(next);

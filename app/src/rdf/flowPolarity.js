@@ -82,6 +82,7 @@ const FLOW_AS_WRITTEN = new Set([
   'd3f:uses', // [2]
   'd3f:queries', // [2]
   'd3f:transmits',
+  'def:accessed-by',
   'd3f:adds',
   'd3f:creates',
   'd3f:invokes',
@@ -114,7 +115,7 @@ const FLOW_REVERSED = new Set([
   'd3f:manages', // [2]
   'd3f:receives',
   'd3f:decodes',
-  'd3f:accessed-by',
+  // 'd3f:accessed-by',
   'd3f:executed-by',
   'd3f:used-by',
   'd3f:produced-by',

@@ -2,7 +2,7 @@
   "name": "d3sign",
   "displayName": "D3sign — D3FEND graph for mermaid",
   "description": "Draws the D3FEND graph of the mermaid diagrams in a markdown file, and shows its RDF as TriG.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "d3sign",
   "license": "Apache-2.0",
   "engines": {
