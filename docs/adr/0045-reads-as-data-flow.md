@@ -9,6 +9,10 @@ Accepted
 Amends [ADR 0015](0015-graph-visualization-preferences.md) and
 [ADR 0033](0033-link-terminators-by-effect.md).
 
+Amended by [ADR 0047](0047-node-placement-and-link-routing.md) R-C9: the
+preference now defaults to on, and control-flow links that read (`invokes`,
+`queries`) are no longer flipped.
+
 ## Context
 
 A reading predicate is drawn subject→object, with a circle on the end that is

@@ -102,6 +102,7 @@ task. Add every new entry to one topic below.
 - [Links across containers (ADR 0040)](#2026-09-21--links-across-containers-the-layout-adapter-was-the-problem-adr-0040)
 - [Double-click a tab to maximize](#2026-10-02--double-click-a-tab-to-maximize-its-view)
 - [One key per view](#2026-10-03--one-key-per-view-and-the-cost-of-a-key-that-moves-things)
+- [Split view by graph (ADR 0046)](#2026-10-26--split-the-graph-view-by-named-graph-adr-0046)
 
 ### Build, data and CI
 
@@ -2442,3 +2443,118 @@ Task: a flag that draws `b d3f:reads a` as `a o--reads-- b`, view-only.
   could mean several placements of the label, the circle and the arrowhead. The
   user's own triples plus their ASCII drawing settled it in one round.
 - **No `npx` on the host.** The app's tests run in docker or on the user's side.
+
+## 2026-10-26 — split the graph view by named graph (ADR 0046)
+
+Task: one drawing per visible named graph; a resource repeats in each with its
+full description, links stay in their own graph.
+
+- **A toggle is not always a preference.** The first plan put it in the View
+  chip as a saved flag; the user wanted a key (`d`) instead. Keep a mode that
+  changes what is on screen as session state with a shortcut.
+- **One cytoscape per graph beats one instance with frames.** Every feature keys
+  on the node id being the IRI; frames would have needed suffixed ids.
+  `createGraphPane` was already host-scoped, so the grid only needed `destroy`,
+  `hasNode` and `clearSelection`.
+- **`buildGraphModel` only calls `store.getQuads()`.** A per-graph model is a
+  temporary store with the graph's quads plus the other graphs' `rdf:type` and
+  literal quads about the same resources.
+- **Pure helpers go in `layouts.js`.** `gridShape` there is testable without
+  loading cytoscape in the node test environment.
+- **`grep` sees `graphModel.js` as binary.** Use `grep -a` on it.
+- **The suite had 23 failures before this change**, in files it did not touch
+  (layouts, selection-box, parser fixtures, query library, templates).
+
+## 2026-10-26 — Alt+A / Alt+N in the Graphs popover
+
+Task: select all / none graphs from the keyboard once `Alt+T` has opened the list.
+
+- **`Alt+N` was taken.** It opens the Nodes chip (`CHIP_SHORTCUTS` in
+  mountGraphView.js, not main.js as ADR 0013's DONTREADME said). Scoping the
+  bulk chords to "Graphs popover open" and checking them before the chip table
+  keeps both meanings.
+- **Ask the popover, not a flag.** `isOpen()` reads `:popover-open`, so
+  light-dismiss (Escape, click outside) needs no bookkeeping.
+- **The chord table is the testable part.** The suite runs in plain node with no
+  DOM, so `GRAPHS_BULK_CHORDS` lives in graphVisibility.js and is tested there.
+
+## 2026-10-26 — Links avoid all nodes (ADR 0047)
+
+Task: no link may be drawn across a node it does not touch.
+
+- **ADR 0040 was accepted but never merged.** Its code lived only on branch
+  `link-routing-experiments-31` (b8364dc). Check `git log --all -- <file>` before
+  trusting an ADR's file references.
+- **`cytoscape-elk` reads back positions only.** ELK's routes never reach the
+  drawing, and `elk.edgeRouting: ORTHOGONAL` is already `layered`'s default.
+- **Check the path the reader sees.** `round-taxi` can cross a node the straight
+  line misses; `naturalPath` mirrors cytoscape's `findTaxiPoints`.
+- **Route from ports, not from the centre.** Starting A\* at a port on each side of
+  the endpoint's box keeps the first leg axis-aligned, so the arrowhead is square.
+- **`boundingBox()` includes the ghost** of a folded node, so no extra handling.
+- **No node on the host.** Tests run with
+  `docker exec -w /code/app d3sign-dev-1 npx vitest run`.
+- **The `edgeStyle` default was not in `EDGE_STYLES`.** It survived only because an
+  invalid value falls back to the same default.
+
+## 2026-10-26 — Right angles, drag flicker, one placement ADR
+
+Task: explain non-right-angled routed links and flicker on drag; drop the straight
+style; consolidate placement and routing into ADR 0047.
+
+- **A route stated against the two centres shears when either end moves.** Any
+  node move not followed by a reroute bends the legs off 90°. Dragging a child
+  moves its containers too, so their links must be rerouted with it.
+- **A lane added to `segment-distances` shifts bends along the diagonal normal,**
+  which skews the first and last legs. Attach to a side with `source-endpoint` /
+  `target-endpoint`, use `edge-distances: endpoints`, and offset every leg of the
+  polyline instead.
+- **`drag` fires once per dragged element.** Coalesce in a microtask: it runs before
+  the next frame, a `requestAnimationFrame` callback may not, and one stale frame
+  is a flicker.
+- **Equal-cost routes flip during a drag.** Prefer the sides used last time, and
+  use a wider margin to un-route than to route.
+- **Grid lines must round away from a box,** or a route cannot hug its bottom or
+  right side.
+- **`cytoscape-elk` never reads `priority`.** It is only a default in its
+  `defaults.js`, so `sequencePriority` in layouts.js is inert.
+- **ADR 0033 is missing from `docs/adr/`,** though 0015 and 0045 cite it.
+
+## 2026-10-26 — Pipelines read left to right (ADR 0047 R-C9)
+
+Task: `store ← reads ← pipe → invokes → task` drew the task box stacked beside
+the pipes and the store after them.
+
+- **A predicate in no flow kind is invisible to the tiers and to ELK.**
+  `d3f:invokes` was `other`, so under tiers it was neither walked nor handed to
+  ELK, and its callee's box floated to tier 0. Check `classifyPredicate` before
+  blaming ELK.
+- **Two axes, one flip.** `readsAsDataFlow` keys on the *effect* (reading), and
+  `invokes` / `queries` read too. Excluding `kind === 'control-flow'` keeps a
+  callee from pointing back at its caller.
+- **A diagram-level layout test is possible without a browser.** Run parser →
+  model → `toCytoscapeElements` → `tierLayers` → `layoutOptions(...).elk`, then
+  elkjs on the graph cytoscape-elk's `makeGraph` would build
+  (`app/test/pipeline-layout.test.js`).
+- **Saved preferences keep the old default.** `savePrefs` stores the whole
+  object, so a user who saved before keeps `readsAsDataFlow: false` until they
+  change it.
+
+## 2026-10-26 — Look at the drawing before calling layout work done
+
+Task: the user found the routing results "really bad" after several rounds that
+had only been checked with unit tests.
+
+- **Unit tests on geometry functions say nothing about the drawing.** Quality
+  comes from ELK, the post-layout passes, the router and the renderer together.
+- **The loop now exists:**
+  `docker exec -w /code/app d3sign-dev-1 node scripts/snapshot.mjs [--file f.md] [example ...]`
+  writes `app/.snapshots/<name>-<layout>.png` (open it) and prints counts from
+  `src/viz/layoutMetrics.js`, compared against `app/.snapshots/baseline.json`.
+- **Chromium and `puppeteer-core` are already in `d3sign-dev-1`.** Check before
+  assuming a tool is missing.
+- **The metrics miss label overlaps.** `ssh-authentication` and
+  `ci-artifact-generation` look bad mostly through overlapping labels and long
+  detours, which the counts underrate.
+- **`001-tutorial` never settles** within 30 s in the snapshot script; not yet
+  investigated.

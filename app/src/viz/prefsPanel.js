@@ -74,7 +74,7 @@ const EDGE_STYLE_OPTIONS = [
   {
     value: 'bezier',
     label: 'Curved',
-    hint: 'One straight line per link; links sharing a pair of nodes lie on top of each other',
+    hint: 'One curve per link, spread apart where several share a pair',
   },
 ];
 

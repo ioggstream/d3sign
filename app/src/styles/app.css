@@ -626,6 +626,42 @@ main#app-grid.maximized .gutter-col { display: none; }
   border-radius: var(--r-md);
   background: var(--c-canvas);
   position: relative;
+  /* One cell per drawing (viz/graphPaneGrid.js): a single one fills the host, and
+     the split view (docs/adr/0046-split-view-by-graph.md) tiles one per graph. The
+     template itself is set from script, since it follows the number of graphs. */
+  display: grid;
+}
+#cy-host.is-split {
+  gap: 1px;
+  background: var(--c-border-subtle);
+}
+.graph-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--c-canvas);
+}
+.graph-cell-title {
+  padding: var(--s-1) var(--s-4);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+  border-bottom: 1px solid var(--c-border-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The pane's host: its menu, tooltips, toast and find bar are positioned in it. */
+.graph-cell-canvas {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+#split-by-graph[aria-pressed='true'] {
+  background: var(--c-accent-wash);
+  border-color: var(--c-accent-edge);
+  color: var(--c-accent-ink);
 }
 
 /* Which element the keyboard is pointing at, and what `f` or `s` would do to it.

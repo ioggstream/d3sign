@@ -10,6 +10,10 @@ Amended by [ADR 0044](0044-compound-class-icons.md),
 which composes an icon from several of a node's classes
 and moves the tint onto the root `<svg>`.
 
+Placement and routing requirements, including the link
+shapes, are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Context
 
 The graph pane was called *Filtered graph*, which named a mechanism (the filter
@@ -300,8 +304,15 @@ before trusting them.
   are what say whether a link reads or writes its ends
   ([ADR 0033](0033-link-terminators-by-effect.md)),
   while `unbundled-bezier` and `straight-triangle` want
-  per-edge control points, and every edge here is
-  styled by selector. The corner radii and the taxi
+  per-edge control points chosen by taste. The only
+  per-edge points are the bends of a link routed around
+  a node ([ADR 0047](0047-node-placement-and-link-routing.md)),
+  which no preference chooses. The offered shapes are
+  now curved and orthogonal-rounded only, and a routed
+  link is always rounded segments
+  ([ADR 0047](0047-node-placement-and-link-routing.md)
+  R-D1).
+  The corner radii and the taxi
   axis stay at cytoscape's defaults: the axis would
   have to be re-derived each time the rotate buttons
   turn the drawing ([ADR 0013](0013-graph-view-controls.md)),

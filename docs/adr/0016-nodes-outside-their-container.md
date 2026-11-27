@@ -6,6 +6,9 @@ Date: 2026-08-05
 
 Accepted
 
+Placement and routing requirements are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Context
 
 `d3f:contains` becomes a cytoscape compound node ([ADR 0012](0012-fold-container-nodes.md)),

@@ -6,6 +6,9 @@ Date: 2026-08-10
 
 Accepted
 
+Placement and routing requirements are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Decision
 
 - [x] When the same predicate is asserted in both

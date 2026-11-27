@@ -8,6 +8,9 @@ Accepted
 
 Supersedes [ADR 0032](0032-rejected-cytoscape-container-node-by-relation.md).
 
+Placement and routing requirements are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Context
 
 Architectures need to show components' locations

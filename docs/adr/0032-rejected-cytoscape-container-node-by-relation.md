@@ -6,6 +6,9 @@ Date: 2026-07-09
 
 Rejected
 
+What a box means is restated in
+[ADR 0047](0047-node-placement-and-link-routing.md) R-B1.
+
 ## Context
 
 A diagram may contain multiple relations that could be better

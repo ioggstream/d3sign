@@ -7,6 +7,7 @@ import {
   buildStyle,
   categoryColor,
   derivedEdgeWidth,
+  endpointOffset,
   nodeColor,
 } from '../src/viz/graphStyle.js';
 import {
@@ -250,6 +251,33 @@ describe('link shape', () => {
     expect('taxi-direction' in edge).toBe(false);
     expect('taxi-radius' in edge).toBe(false);
     expect('segment-radii' in edge).toBe(false);
+  });
+});
+
+describe('a routed link', () => {
+  const style = buildStyle(DEFAULT_PREFS);
+  const indexOf = (selector) => style.findIndex((rule) => rule.selector === selector);
+  const routed = ruleFor(style, 'edge[segmentWeights]').style;
+
+  it('draws its bends as rounded segments, whatever the preference', () => {
+    expect(routed['curve-style']).toBe('round-segments');
+    expect(
+      ruleFor(buildStyle({ ...DEFAULT_PREFS, edgeStyle: 'round-taxi' }), 'edge[segmentWeights]').style[
+        'curve-style'
+      ],
+    ).toBe('round-segments');
+  });
+
+  it('measures the bends from its two attachments, as viz/linkRoutes.js states them', () => {
+    expect(routed['edge-distances']).toBe('endpoints');
+    expect(endpointOffset([3, -12.5])).toBe('3px -12.5px');
+  });
+
+  it('comes right after the base rule and says nothing the later rules own', () => {
+    expect(indexOf('edge[segmentWeights]')).toBe(indexOf('edge') + 1);
+    for (const key of ['line-color', 'line-style', 'target-arrow-shape', 'source-arrow-shape', 'width']) {
+      expect(key in routed).toBe(false);
+    }
   });
 });
 

@@ -6,6 +6,9 @@ Date: 2026-07-25
 
 Accepted
 
+Placement and routing requirements are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Context
 
 The app must turn markdown documents containing mermaid flowcharts annotated

@@ -12,8 +12,10 @@
  * - **A preference that changes which elements exist defaults off.** A diagram is
  *   first seen as its triples describe it; a view that adds, removes or reroutes
  *   elements is something the user opts into. `collapseArtifactPaths`,
- *   `orientByFlow`, `readsAsDataFlow` and `locationView` are the four — the first
- *   three false, and the fourth at the one of its values that draws everything.
+ *   `orientByFlow` and `locationView` are the three — the first two false, and the
+ *   third at the one of its values that draws everything. `readsAsDataFlow` is the
+ *   exception, on: it is what makes a pipeline read left to right
+ *   (docs/adr/0047-node-placement-and-link-routing.md R-C9).
  * - **Everything else is a matter of taste**, and defaults to whatever reads best
  *   on the example corpus.
  *
@@ -59,7 +61,9 @@ export const DEFAULT_PREFS = {
   // be readable as the TriG describes it before it is reoriented
   // (docs/adr/0035-improve-flow-discovery.md).
   orientByFlow: false,
-  // Off for the same reason: it draws reading links from the read end to the
-  // reader, backwards from the triple (viz/toCytoscape.js).
-  readsAsDataFlow: false,
+  // On, against the rule above: it draws reading links from the read end to the
+  // reader, so a store is drawn upstream of the services that read it and a
+  // pipeline lays out left to right. Control-flow links stay as written
+  // (viz/toCytoscape.js).
+  readsAsDataFlow: true,
 };

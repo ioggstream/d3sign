@@ -328,6 +328,15 @@ export function normalizeSteps(steps) {
 }
 
 /**
+ * Columns and rows for `count` drawings in the split view: as square as it gets,
+ * filled row by row (docs/adr/0046-split-view-by-graph.md).
+ */
+export function gridShape(count) {
+  const cols = Math.max(1, Math.ceil(Math.sqrt(count)));
+  return { cols, rows: Math.max(1, Math.ceil(count / cols)) };
+}
+
+/**
  * Rotates `point` around `center` by `steps` quarter turns clockwise on screen
  * (y grows downwards, so a clockwise quarter turn maps (dx, dy) to (-dy, dx)).
  */

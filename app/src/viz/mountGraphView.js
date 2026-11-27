@@ -31,8 +31,10 @@ import { alternativesBetween } from '../editor/d3fendRestrictions.js';
 import { curieForGraphName, PREFIXES } from '../rdf/emit.js';
 import { GraphStore } from '../rdf/store.js';
 import { buildGraphModel, modelPredicates } from '../rdf/graphModel.js';
+import { buildSplitModels } from '../rdf/splitModels.js';
 import { mergeQuads, neighbourGraphName, neighbourQuads, sanitizeGraphId } from '../rdf/neighbourGraph.js';
-import { createGraphPane } from './graphPane.js';
+import { createGraphPaneGrid } from './graphPaneGrid.js';
+import { toCytoscapeElements } from './toCytoscape.js';
 import {
   loadFilterState,
   renderFilterPanel,
@@ -46,6 +48,7 @@ import {
   saveVisibleGraphs,
   renderGraphPanel,
   graphMatchesQuery,
+  GRAPHS_BULK_CHORDS,
 } from './graphVisibility.js';
 import { createFilterChip } from './filterChip.js';
 import { loadPrefs, savePrefs } from './graphPrefs.js';
@@ -66,6 +69,7 @@ const MARKUP = `
       <select id="layout-select" title="Layout algorithm"></select>
       <button type="button" id="rotate-ccw" class="icon-button" title="Rotate 90° counter-clockwise (Shift+R)">⟲</button>
       <button type="button" id="rotate-cw" class="icon-button" title="Rotate 90° clockwise (R)">⟳</button>
+      <button type="button" id="split-by-graph" class="icon-button" title="One drawing per graph (D)" aria-pressed="false">⊞</button>
     </div>
   </div>
   <div id="cy-host"></div>
@@ -400,7 +404,7 @@ export function mountGraphView(host, shell) {
   }
 
   const store = new GraphStore();
-  const graphPane = createGraphPane(cyHost, {
+  const graphPane = createGraphPaneGrid(cyHost, {
     prefs,
     // A double click or a menu action, never a left click: that one selects instead
     // (docs/adr/0008-show-node.md). The panel stays on what it was opened on — a
@@ -465,6 +469,11 @@ export function mountGraphView(host, shell) {
   let graphContributions = new Map();
   let visibleGraphs = new Set();
   let allPredicates = [];
+  // One drawing per visible graph instead of their union, toggled by `d`
+  // (docs/adr/0046-split-view-by-graph.md). View state for this session only: the
+  // union model above stays the one the filters, the chips and the panels read.
+  let splitByGraph = false;
+  let splitModels = [];
 
   /**
    * Folds or unfolds a node, keeping the view on it.
@@ -505,7 +514,18 @@ export function mountGraphView(host, shell) {
     // anchor behind for whatever renders next.
     const anchorNode = pendingViewAnchor;
     pendingViewAnchor = null;
-    const stats = graphPane.update(currentModel, filterState, { anchorNode });
+    const entries = splitByGraph ? splitModels : [{ model: currentModel }];
+    let stats = graphPane.update(entries, filterState, { anchorNode });
+    // A node drawn in two cells is still one node: the chips count the union, as
+    // the merged view would draw it.
+    if (splitByGraph) {
+      stats = toCytoscapeElements(currentModel, filterState, {
+        collapseArtifactPaths: prefs.collapseArtifactPaths,
+        orientByFlow: prefs.orientByFlow,
+        readsAsDataFlow: prefs.readsAsDataFlow,
+        locationView: prefs.locationView,
+      }).stats;
+    }
     if (pathFocus && !graphPane.hasPathFocus()) pathFocus = null;
     nodesChip.setCount(stats.nodesShown, stats.nodesTotal);
     linksChip.setCount(stats.edgesShown, stats.edgesTotal);
@@ -551,6 +571,17 @@ export function mountGraphView(host, shell) {
       if (isVisible && contribution.edgeComments) edgeComments.push(...contribution.edgeComments);
     }
     currentModel = buildGraphModel(store, { edgeComments });
+    splitModels = splitByGraph
+      ? buildSplitModels(store, [...graphContributions.values()].filter((c) => visibleGraphs.has(c.name)))
+      : [];
+  }
+
+  /** Switches between one drawing of the union and one drawing per visible graph. */
+  function toggleSplitByGraph() {
+    splitByGraph = !splitByGraph;
+    splitButton.setAttribute('aria-pressed', String(splitByGraph));
+    syncModel();
+    renderGraph();
   }
 
   /** A change of visibility or of a user-added graph; the filters keep their state. */
@@ -607,6 +638,13 @@ export function mountGraphView(host, shell) {
     applyVisibility();
   }
 
+  /** Shows or hides every graph: the popover's all/none buttons and Alt+A / Alt+N. */
+  function setAllGraphs(checked) {
+    visibleGraphs = new Set(checked ? graphContributions.keys() : []);
+    saveVisibleGraphs(visibleGraphs, graphContributions.keys());
+    applyVisibility();
+  }
+
   /**
    * Re-renders the Graphs popover alone. Typing in its search box changes nothing
    * in the store, so filtering must not go through applyVisibility().
@@ -624,11 +662,7 @@ export function mountGraphView(host, shell) {
       },
       {
         bulkHost: graphsChip.bulkHost,
-        onSetAll: (checked) => {
-          visibleGraphs = new Set(checked ? graphContributions.keys() : []);
-          saveVisibleGraphs(visibleGraphs, graphContributions.keys());
-          applyVisibility();
-        },
+        onSetAll: setAllGraphs,
         query: graphQuery,
         onDelete: removeGraph,
       },
@@ -680,6 +714,8 @@ export function mountGraphView(host, shell) {
 
   $('#rotate-cw').addEventListener('click', () => graphPane.rotate(1));
   $('#rotate-ccw').addEventListener('click', () => graphPane.rotate(-1));
+  const splitButton = $('#split-by-graph');
+  splitButton.addEventListener('click', toggleSplitByGraph);
 
   // Chip popovers reachable from the keyboard. A chip belongs to one pane's header,
   // so it only answers while that pane is showing — a hidden pane has no measurable
@@ -752,6 +788,9 @@ export function mountGraphView(host, shell) {
       stepPathFocus('incoming');
     },
     '/': () => graphPane.openSearch(),
+    d: (event) => {
+      if (!event.repeat) toggleSplitByGraph();
+    },
     r: (event) => {
       if (!event.repeat) graphPane.rotate(event.shiftKey ? -1 : 1);
     },
@@ -784,6 +823,14 @@ export function mountGraphView(host, shell) {
       // Keyed on `code`, not `key`: with Alt held some layouts report a composed
       // character ('µ' for Alt+M) instead of the letter.
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      // Checked before the chips: inside the Graphs popover Alt+N means "none",
+      // not "open the Nodes chip".
+      const bulk = GRAPHS_BULK_CHORDS[event.code];
+      if (bulk !== undefined && graphsChip.isOpen()) {
+        event.preventDefault();
+        setAllGraphs(bulk);
+        return;
+      }
       const chip = CHIP_SHORTCUTS[event.code];
       if (!chip || !shell.isActive()) return;
       event.preventDefault();

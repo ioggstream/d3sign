@@ -73,6 +73,15 @@ describe('toCytoscapeElements — reads as data flow', () => {
     expect(arrowsOf(model, DATA_FLOW)).toEqual(['x d3f:accessed-by p']);
   });
 
+  it('leaves a control-flow link that reads as written: caller to callee', () => {
+    const model = modelOf(`
+      G:pipe a d3f:ServiceApplication ; d3f:invokes G:task ; d3f:queries G:db .
+      G:task a d3f:ContainerProcess .
+      G:db a d3f:Database .
+    `);
+    expect(arrowsOf(model, DATA_FLOW)).toEqual(['pipe d3f:invokes task', 'pipe d3f:queries db']);
+  });
+
   it('wins over an explicit swap and over orientByFlow', () => {
     const model = modelOf(EXAMPLE);
     const swapped = passThrough(model, { direction: new Map([['d3f:reads', 'inverse']]) });

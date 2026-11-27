@@ -133,6 +133,10 @@ export function createFilterChip(chipHost,{ id, label, icon, title, shortcut, se
       if (popover.matches(':popover-open')) searchInput?.focus();
       else popover.showPopover();
     },
+    /** Whether the popover is showing, for chords that only mean something inside it. */
+    isOpen() {
+      return popover.matches(':popover-open');
+    },
     /**
      * Shows `shown/total`, and flags the chip whenever the view is narrowed.
      * The shortcut stays in the tooltip: this replaces the title set at build time.
@@ -145,19 +149,30 @@ export function createFilterChip(chipHost,{ id, label, icon, title, shortcut, se
   };
 }
 
-/** Renders `all` / `none` buttons into a chip's popover header. */
-export function renderBulkActions(host, { onAll, onNone }) {
+/**
+ * Renders `all` / `none` buttons into a chip's popover header. A hint is the chord
+ * that does the same from the keyboard, printed beside the button for the reason
+ * the chip prints its own: the button is where the chord is learnt.
+ */
+export function renderBulkActions(host, { onAll, onNone, allHint, noneHint }) {
   host.innerHTML = '';
-  const addButton = (text, handler) => {
+  const addButton = (text, handler, hint) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = text;
+    if (hint) {
+      const key = document.createElement('span');
+      key.className = 'filter-chip-key';
+      key.textContent = hint;
+      button.appendChild(key);
+      button.title = `${text} (${hint})`;
+    }
     button.addEventListener('click', handler);
     host.appendChild(button);
   };
-  addButton('all', onAll);
+  addButton('all', onAll, allHint);
   const separator = document.createElement('span');
   separator.textContent = '·';
   host.appendChild(separator);
-  addButton('none', onNone);
+  addButton('none', onNone, noneHint);
 }

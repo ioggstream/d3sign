@@ -450,6 +450,15 @@ exampleSelect.addEventListener('change', () => {
   editorPane.setText(example.content);
 });
 
+// For app/scripts/snapshot.mjs `--file`, on the dev server only: loads any diagram
+// the way the picker loads an example.
+if (import.meta.env.DEV) {
+  window.__loadDiagram = (content) => {
+    applyFileResult({ store: openScratch(fileStoreState, content) }, { structural: false });
+    editorPane.setText(content);
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Window layout (docs/adr/0022-column-tab-groups.md)
 // ---------------------------------------------------------------------------

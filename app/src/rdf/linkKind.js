@@ -38,6 +38,10 @@ const CONTROL_FLOW_PREDICATES = new Set([
   'd3f:preceded-by',
   'd3f:runs',
   'd3f:queries',
+  // An invocation hands control from caller to callee; nothing traverses it. As
+  // `other` it was left out of the tiers, so a pipeline's callees floated free of it
+  // (docs/adr/0047-node-placement-and-link-routing.md R-C9).
+  'd3f:invokes',
   'd3f:may-run',
   'd3f:initiates',
   'd3f:initiated-by',

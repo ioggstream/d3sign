@@ -145,3 +145,7 @@ node_modules
 .turbo
 .pnpm-store
 .vite
+
+# Drawing snapshots (app/scripts/snapshot.mjs); the baseline numbers are tracked
+app/.snapshots/*.png
+app/.snapshots/*.metrics.json

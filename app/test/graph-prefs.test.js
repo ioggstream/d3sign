@@ -62,6 +62,16 @@ describe('view preferences', () => {
     expect(loadPrefs().collapseArtifactPaths).toBe(false);
   });
 
+  it('draws reading links as data flow by default, and keeps a saved opt-out', () => {
+    // The exception to the off-by-default rule: it is what makes a pipeline read left
+    // to right (docs/adr/0047-node-placement-and-link-routing.md R-C9).
+    expect(DEFAULT_PREFS.readsAsDataFlow).toBe(true);
+    stored.set('d3fend-graph:view-prefs', JSON.stringify({ nodeStyle: 'icon' }));
+    expect(loadPrefs().readsAsDataFlow).toBe(true);
+    savePrefs({ ...DEFAULT_PREFS, readsAsDataFlow: false });
+    expect(loadPrefs().readsAsDataFlow).toBe(false);
+  });
+
   it('shows the complete drawing by default, and rejects an unknown view', () => {
     // Both of the other two remove the location links, so they are in the same class
     // as the two preferences above: a diagram is first seen as its triples describe
@@ -85,6 +95,8 @@ describe('view preferences', () => {
     // `haystack` is a real cytoscape value this app refuses: it ignores arrow shapes,
     // which is the channel the reading/writing terminators use.
     expect(normalizePrefs({ edgeStyle: 'haystack' }).edgeStyle).toBe('bezier');
+    // Withdrawn: it drew links sharing a pair on top of each other (ADR 0047).
+    expect(normalizePrefs({ edgeStyle: 'straight' }).edgeStyle).toBe('bezier');
   });
 
   // Two renames, so two hops: showLocation → locationPins → locationView. Both old

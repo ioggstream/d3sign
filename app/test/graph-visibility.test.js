@@ -12,9 +12,12 @@ globalThis.localStorage = {
 let loadVisibleGraphs;
 let saveVisibleGraphs;
 let graphMatchesQuery;
+let GRAPHS_BULK_CHORDS;
 
 beforeAll(async () => {
-  ({ loadVisibleGraphs, saveVisibleGraphs, graphMatchesQuery } = await import('../src/viz/graphVisibility.js'));
+  ({ loadVisibleGraphs, saveVisibleGraphs, graphMatchesQuery, GRAPHS_BULK_CHORDS } = await import(
+    '../src/viz/graphVisibility.js'
+  ));
 });
 
 beforeEach(() => stored.clear());
@@ -69,5 +72,11 @@ describe('graphMatchesQuery', () => {
     expect(graphMatchesQuery(entry, '')).toBe(true);
     expect(graphMatchesQuery(entry, '   ')).toBe(true);
     expect(graphMatchesQuery(entry, undefined)).toBe(true);
+  });
+});
+
+describe('GRAPHS_BULK_CHORDS', () => {
+  it('maps Alt+A to all and Alt+N to none, by physical key', () => {
+    expect(GRAPHS_BULK_CHORDS).toEqual({ KeyA: true, KeyN: false });
   });
 });

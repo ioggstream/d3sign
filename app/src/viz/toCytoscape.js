@@ -37,7 +37,9 @@
  * `viewOptions.readsAsDataFlow` draws every reading link (rdf/predicateEffect.js)
  * from the end that is read to the reader, labelled as written: `b d3f:reads a`
  * is drawn `a o--reads-- b`. It reads the edge's `effectRole`, not its predicate,
- * and it overrides both the swap and `orientByFlow` for those links.
+ * and it overrides both the swap and `orientByFlow` for those links. A control-flow
+ * link that reads — `invokes`, `queries` — is left as written: control runs from
+ * caller to callee, and turning it round would point a callee back at its caller.
  *
  * Returns `{ elements, stats }`, where stats reports shown-vs-total nodes and
  * links so the header chips can show the effect of the active filters.
@@ -471,9 +473,13 @@ export function toCytoscapeElements(model, filterState, viewOptions = {}) {
     const dir = direction.get(edge.predicate) ?? defaultDirectionFor(edge);
     // `readsAsDataFlow` fixes a reading link outright: from the end that is read
     // to the reader, labelled as written. It decides the drawn direction, so it
-    // wins over both the swap and `orientByFlow`.
+    // wins over both the swap and `orientByFlow`. Not for a control-flow link: see
+    // the module doc.
     const readFlow =
-      Boolean(viewOptions.readsAsDataFlow) && edge.effectRole?.effect === 'reading' && !edge.collapsed;
+      Boolean(viewOptions.readsAsDataFlow) &&
+      edge.effectRole?.effect === 'reading' &&
+      edge.kind !== 'control-flow' &&
+      !edge.collapsed;
     const showInverse = readFlow
       ? edge.effectRole.affectedEnd === 'object'
       : Boolean(dir === 'inverse' && edge.inverse);

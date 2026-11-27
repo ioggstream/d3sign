@@ -48,7 +48,11 @@ editable TriG pane holding the whole RDF document (hand-edits drive the graph;
 the interactive **D3FEND Graph** — a Cytoscape.js view with per-predicate
 filtering and inverse-direction toggling. Its header also carries a layout
 algorithm dropdown, two 90° rotate buttons (`R` and `Shift+R` from the
-keyboard), and a `View` chip holding the
+keyboard), a `⊞` button (`D`) that splits the view into one drawing per visible
+named graph — a resource is drawn in each graph that mentions it, with its full
+description, and each drawing shows only its own graph's links
+([docs/adr/0046-split-view-by-graph.md](docs/adr/0046-split-view-by-graph.md)) —
+and a `View` chip holding the
 visualization preferences: node spacing, node size, label size, link labels,
 the text size of the info panels, and whether nodes are drawn as coloured dots or as
 [D3FEND icons](https://github.com/ioggstream/d3fend-icons). Nodes are coloured by

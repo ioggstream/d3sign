@@ -5,6 +5,13 @@ import { renderBulkActions } from './filterChip.js';
 // loaded example). An allow-list would leave those deselected and show an empty view.
 const STORAGE_KEY = 'd3fend-graph:hidden-graphs';
 
+/**
+ * The Graphs popover's all/none chords, keyed on `code` like every Alt chord, each
+ * mapped to the `checked` it sets on every graph. `KeyN` is also the Nodes chip's
+ * chord; these win only while the Graphs popover is open (mountGraphView.js).
+ */
+export const GRAPHS_BULK_CHORDS = { KeyA: true, KeyN: false };
+
 export function loadVisibleGraphs(graphNames) {
   let saved = null;
   try {
@@ -74,6 +81,8 @@ export function renderGraphPanel(
     renderBulkActions(bulkHost, {
       onAll: () => onSetAll(true),
       onNone: () => onSetAll(false),
+      allHint: 'Alt+A',
+      noneHint: 'Alt+N',
     });
   }
 

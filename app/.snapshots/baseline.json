@@ -1,0 +1,107 @@
+{
+  "ddb-pipeline-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 0,
+    "bends": 0,
+    "backwardFlow": 0
+  },
+  "002-empty-document-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 0,
+    "bends": 0,
+    "backwardFlow": 0
+  },
+  "002-webapp-elk-layered": {
+    "linkThroughNode": 1,
+    "nodeOverlap": 0,
+    "linkCrossing": 1,
+    "bends": 2,
+    "backwardFlow": 0
+  },
+  "003-network-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 10,
+    "bends": 18,
+    "backwardFlow": 0
+  },
+  "004-data-pipeline-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 0,
+    "bends": 0,
+    "backwardFlow": 0
+  },
+  "005-templates-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 0,
+    "bends": 2,
+    "backwardFlow": 0
+  },
+  "ci-artifact-generation-elk-layered": {
+    "linkThroughNode": 2,
+    "nodeOverlap": 0,
+    "linkCrossing": 7,
+    "bends": 14,
+    "backwardFlow": 0
+  },
+  "db-replica-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 2,
+    "bends": 11,
+    "backwardFlow": 1
+  },
+  "gdpr-signup-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 2,
+    "bends": 10,
+    "backwardFlow": 0
+  },
+  "layers-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 0,
+    "bends": 0,
+    "backwardFlow": 0
+  },
+  "local-git-elk-layered": {
+    "linkThroughNode": 1,
+    "nodeOverlap": 0,
+    "linkCrossing": 2,
+    "bends": 19,
+    "backwardFlow": 0
+  },
+  "merge-diagrams-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 0,
+    "bends": 0,
+    "backwardFlow": 0
+  },
+  "multi-graph-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 1,
+    "bends": 6,
+    "backwardFlow": 2
+  },
+  "multi-site-platform-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 12,
+    "bends": 12,
+    "backwardFlow": 1
+  },
+  "ssh-authentication-elk-layered": {
+    "linkThroughNode": 0,
+    "nodeOverlap": 0,
+    "linkCrossing": 17,
+    "bends": 24,
+    "backwardFlow": 2
+  }
+}

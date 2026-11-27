@@ -249,6 +249,14 @@ function iconResolver(iconSet) {
 }
 
 /**
+ * A routed link's end as cytoscape's `source-endpoint` / `target-endpoint` take it:
+ * an offset in pixels from the node's position (viz/linkRoutes.js `projectRoute`).
+ */
+export function endpointOffset([dx, dy]) {
+  return `${dx}px ${dy}px`;
+}
+
+/**
  * `iconSet` may be null (not yet fetched, or unreachable): every icon-mode rule
  * then resolves to no image, and the nodes stay coloured — the same fallback a
  * node whose class has no icon gets.
@@ -551,6 +559,31 @@ export function buildStyle(prefs, iconSet = null) {
       'text-background-color': '#f8f9fa',
       'text-background-opacity': 1,
       'text-background-padding': '2',
+    },
+  });
+
+  // A routed link (docs/adr/0047-node-placement-and-link-routing.md). The route is
+  // computed from the boxes as drawn and re-computed whenever they move
+  // (viz/linkRoutes.js, viz/graphPane.js), so this rule applies to a link exactly as
+  // long as it is routed, whichever layout drew it.
+  //
+  // A link with a clear path never gets the keys, so `[segmentWeights]` leaves it to
+  // the base rule above and its preference: cytoscape's `[attr]` is an existence test.
+  //
+  // The two ends are given as points on a side of each node, offsets from its
+  // position, and the bends are measured against the line between them —
+  // `edge-distances: endpoints` is what makes cytoscape read them that way. With any
+  // other value the weights are taken from a different line than linkRoutes.js
+  // projected them on, and every leg leaves its right angle.
+  style.push({
+    selector: 'edge[segmentWeights]',
+    style: {
+      'curve-style': 'round-segments',
+      'edge-distances': 'endpoints',
+      'source-endpoint': (ele) => endpointOffset(ele.data('sourceEndpoint')),
+      'target-endpoint': (ele) => endpointOffset(ele.data('targetEndpoint')),
+      'segment-weights': (ele) => ele.data('segmentWeights'),
+      'segment-distances': (ele) => ele.data('segmentDistances'),
     },
   });
 

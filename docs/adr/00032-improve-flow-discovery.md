@@ -6,6 +6,9 @@ Date: 2026-07-09
 
 Proposed
 
+Placement and routing requirements are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Context
 
 Given a node, pressing `>` or `<` will show the

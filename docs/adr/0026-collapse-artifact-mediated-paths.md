@@ -6,6 +6,9 @@ Date: 2026-08-12
 
 Accepted
 
+Placement and routing requirements are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Context
 
 A diagram that reifies its messages writes each exchange

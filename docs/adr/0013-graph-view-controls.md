@@ -11,6 +11,9 @@ clauses stand — except that the bare keys now gate on the graph being *visible
 rather than on it being the selected tab, since two panes can be on screen at
 once.
 
+Placement and routing requirements are consolidated in
+[ADR 0047](0047-node-placement-and-link-routing.md).
+
 ## Context
 
 The D3FEND Graph view was hardwired to a single ELK `layered` layout with a
@@ -96,6 +99,11 @@ at at a time.
   `Escape` closes the popover and changes nothing. The query is view-only
   state — it never reaches the store or the filter state — so filtering
   re-renders that popover alone.
+  While the Graphs popover is open, `Alt+A` shows every graph and `Alt+N` hides
+  every graph, like its `all` / `none` buttons, which print the two chords. They
+  ignore the search query, as the buttons do. `Alt+N` opens the Nodes chip
+  everywhere else; inside the Graphs popover the bulk action wins, since a
+  chord that opened another popover there would close the one in use.
   The shortcuts are inert on the mermaid tab: the chips live in the graph
   pane header, and a hidden pane has no position to anchor a popover to.
 
@@ -213,8 +221,17 @@ before trusting them.
   ([app/src/viz/filterChip.js](../../app/src/viz/filterChip.js)),
   which both prints it and folds it into the tooltip
   `setCount` rewrites; the key it is matched on is the
-  `CHIP_SHORTCUTS` table in `main.js`, so the two have
+  `CHIP_SHORTCUTS` table in `mountGraphView.js`, so the two have
   to be kept in step.
+- The Graphs popover's `Alt+A` / `Alt+N` are
+  `GRAPHS_BULK_CHORDS` in
+  [graphVisibility.js](../../app/src/viz/graphVisibility.js),
+  checked before `CHIP_SHORTCUTS` in the `keydown`
+  handler of
+  [mountGraphView.js](../../app/src/viz/mountGraphView.js)
+  and gated on `graphsChip.isOpen()`. Their hints are
+  the `allHint` / `noneHint` passed to
+  `renderBulkActions`.
 - Tab shortcuts are registered on `window` in the
   capture phase, so CodeMirror does not swallow them.
   The table is derived from the `VIEWS` registry in

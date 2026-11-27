@@ -28,6 +28,8 @@ describe('classifyPredicate', () => {
     // Inherits from d3f:accesses, so it carries data despite reading as control.
     ['d3f:executes', 'data-flow'],
     ['d3f:controls', 'control-flow'],
+    // Hands control to the callee; as `other` it was left out of the tiers (ADR 0047 R-C9).
+    ['d3f:invokes', 'control-flow'],
     ['d3f:hardens', 'tactical-verb'],
     // A tactical verb, not control flow: it is a d3fend-tactical-verb-property.
     ['d3f:authenticates', 'tactical-verb'],

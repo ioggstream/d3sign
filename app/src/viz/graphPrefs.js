@@ -51,24 +51,23 @@ export const LOCATION_VIEWS = ['off', 'pins', 'boxes'];
 /**
  * How a link is routed: cytoscape's `curve-style`, passed through by graphStyle.js.
  *
- * A subset of cytoscape's own enum, and the three left out are left out for reasons
- * rather than for room:
+ * Two of cytoscape's values, and the rest are left out for reasons rather than for
+ * room (docs/adr/0047-node-placement-and-link-routing.md):
+ *   - `straight` and `segments` draw links sharing a pair of nodes on top of each
+ *     other, so the reader cannot count them;
  *   - `haystack` ignores arrow shapes, and the arrowheads are what say whether a link
- *     reads or writes its ends (docs/adr/0033-link-terminators-by-effect.md);
- *   - `unbundled-bezier` and `straight-triangle` want per-edge control points, and the
- *     stylesheet has none to give — every edge here is styled by selector, not
- *     individually.
+ *     reads or writes its ends;
+ *   - `unbundled-bezier` and `straight-triangle` want per-edge control points chosen
+ *     by the reader's taste, and the only per-edge points here are the bends of a
+ *     routed link, which no preference chooses.
+ *
+ * The preference governs every link with a clear path. A routed link is drawn as
+ * rounded segments whatever it says (viz/graphStyle.js).
  *
  * Nothing about the element set changes with this, which is what keeps it a restyle:
  * see the note in viz/graphPane.js about `LAYOUT_AFFECTING`.
  */
-export const EDGE_STYLES = [
-  // 'bezier',
-  'round-taxi',
-  // 'taxi',
-  // 'round-segments',
-  'straight'
-  ];
+export const EDGE_STYLES = ['bezier', 'round-taxi'];
 
 // Re-exported so every existing caller keeps importing preferences from one place,
 // while the values themselves stay editable without reading this file's logic.
