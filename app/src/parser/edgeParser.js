@@ -1,7 +1,7 @@
 import { parseNodeStatement } from './nodeParser.js';
 import { ANY_LINK_SOURCE, ARROW, isBackArrow, isBidirectional, isDotted } from './linkGrammar.js';
 import { maskLabels } from '../editor/mermaidMasking.js';
-import { TYPING_PREFIXES } from '../rdf/emit.js';
+import { TYPING_PREFIXES } from '../rdf/prefixes.js';
 
 // Matches a single arrow + |label| segment, e.g. `-->|d3f:reads|`, `--o|d3f:reads|`,
 // `-.->|d3f:writes|`, `<-->|d3f:related|`. The arrow grammar itself lives in

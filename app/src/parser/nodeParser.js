@@ -1,4 +1,4 @@
-import { TYPING_PREFIXES, TEMPLATE_PREFIX } from '../rdf/emit.js';
+import { TYPING_PREFIXES, TEMPLATE_PREFIX } from '../rdf/prefixes.js';
 import { termOf } from '../editor/vocabularies.js';
 
 /**

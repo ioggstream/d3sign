@@ -152,6 +152,34 @@ export function layoutMetrics({ nodes, edges }) {
     })
     .map((edge) => edge.id);
 
+  // A leg that is neither horizontal nor vertical (ADR 0048 D6). Only meaningful
+  // for polylines: a sampled curve is all diagonal legs.
+  const diagonalLegs = [];
+  for (const edge of edges) {
+    for (const [p, q] of legs(edge.points)) {
+      if (Math.abs(p.x - q.x) > 0.5 && Math.abs(p.y - q.y) > 0.5) {
+        diagonalLegs.push(edge.id);
+        break;
+      }
+    }
+  }
+
+  // Extent of everything drawn, and how much of it the nodes fill. Containers
+  // count once, through their own box, so nesting does not inflate the ratio.
+  let area = 0;
+  let fill = 0;
+  if (nodes.length) {
+    const x1 = Math.min(...nodes.map((n) => n.box.x1));
+    const y1 = Math.min(...nodes.map((n) => n.box.y1));
+    const x2 = Math.max(...nodes.map((n) => n.box.x2));
+    const y2 = Math.max(...nodes.map((n) => n.box.y2));
+    area = Math.round((x2 - x1) * (y2 - y1));
+    const isParent = new Set(nodes.map((n) => n.parent).filter(Boolean));
+    fill = nodes
+      .filter((n) => !isParent.has(n.id))
+      .reduce((sum, n) => sum + (n.box.x2 - n.box.x1) * (n.box.y2 - n.box.y1), 0);
+  }
+
   return {
     counts: {
       linkThroughNode: linkThroughNode.length,
@@ -159,7 +187,11 @@ export function layoutMetrics({ nodes, edges }) {
       linkCrossing: linkCrossing.length,
       bends: edges.reduce((sum, edge) => sum + (edge.bends ?? 0), 0),
       backwardFlow: backwardFlow.length,
+      diagonalLegs: diagonalLegs.length,
+      area,
+      // Share of the drawing's extent covered by leaf nodes, 0–1.
+      fillRatio: area ? Math.round((fill / area) * 1000) / 1000 : 0,
     },
-    offenders: { linkThroughNode, nodeOverlap, linkCrossing, backwardFlow },
+    offenders: { linkThroughNode, nodeOverlap, linkCrossing, backwardFlow, diagonalLegs },
   };
 }

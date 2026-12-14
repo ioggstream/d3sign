@@ -54,6 +54,7 @@ import { createFilterChip } from './filterChip.js';
 import { loadPrefs, savePrefs } from './graphPrefs.js';
 import { renderPrefsPanel } from './prefsPanel.js';
 import { LAYOUTS, DEFAULT_LAYOUT_ID } from './layouts.js';
+import { DIAGRAM_LAYOUTS } from '../view/diagramPane.js';
 import { applyPanelFontSize, closeNodePanel, renderNodePanel } from './nodePanel.js';
 import { renderEdgePanel } from './edgePanel.js';
 import { renderSelectionBox } from './selectionBox.js';
@@ -703,13 +704,27 @@ export function mountGraphView(host, shell) {
   }
 
   const layoutSelect = $('#layout-select');
+  // The diagram view's styles first (docs/adr/0048-diagram-view-rewrite.md), then
+  // the Cytoscape layouts it replaces once every example passes its gate.
+  const diagramGroup = document.createElement('optgroup');
+  diagramGroup.label = 'Diagram (new)';
+  for (const layout of DIAGRAM_LAYOUTS) {
+    const option = document.createElement('option');
+    option.value = layout.id;
+    option.textContent = layout.label;
+    diagramGroup.appendChild(option);
+  }
+  layoutSelect.appendChild(diagramGroup);
+  const cytoscapeGroup = document.createElement('optgroup');
+  cytoscapeGroup.label = 'Cytoscape';
   for (const layout of LAYOUTS) {
     const option = document.createElement('option');
     option.value = layout.id;
     option.textContent = layout.hierarchical ? layout.label : `${layout.label} (flat)`;
     if (layout.id === DEFAULT_LAYOUT_ID) option.selected = true;
-    layoutSelect.appendChild(option);
+    cytoscapeGroup.appendChild(option);
   }
+  layoutSelect.appendChild(cytoscapeGroup);
   layoutSelect.addEventListener('change', () => graphPane.setLayout(layoutSelect.value));
 
   $('#rotate-cw').addEventListener('click', () => graphPane.rotate(1));

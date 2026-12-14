@@ -1,0 +1,157 @@
+/* Diagram view (docs/adr/0048-diagram-view-rewrite.md). Colours come from the
+   app tokens in styles/app.css; --dv-color is the node's branch colour. */
+
+.dv-host {
+  position: relative;
+  overflow: hidden;
+  background: var(--c-canvas, #fff);
+}
+
+.dv-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: var(--dv-font-size, 12px);
+  user-select: none;
+  cursor: grab;
+}
+
+.dv-svg:active {
+  cursor: grabbing;
+}
+
+/* Containers */
+.dv-container-box {
+  fill: color-mix(in srgb, var(--dv-color) 5%, var(--c-canvas, #fff));
+  stroke: color-mix(in srgb, var(--dv-color) 55%, var(--c-canvas, #fff));
+  stroke-width: 1.5;
+}
+
+/* Leaf nodes */
+.dv-node,
+.dv-container {
+  cursor: pointer;
+}
+
+.dv-node-box {
+  fill: color-mix(in srgb, var(--dv-color) 10%, var(--c-surface, #fff));
+  stroke: var(--dv-color);
+  stroke-width: 1.5;
+}
+
+.dv-ghost {
+  fill: var(--c-surface, #fff);
+  stroke: var(--dv-color);
+  stroke-dasharray: 3 3;
+}
+
+.dv-dot {
+  fill: var(--dv-color);
+}
+
+.dv-text {
+  fill: var(--c-text, #1a1d21);
+}
+
+.dv-name {
+  font-weight: 600;
+}
+
+.dv-id,
+.dv-type,
+.dv-location,
+.dv-fold {
+  fill: var(--c-text-muted, #5b636d);
+  font-size: 11px;
+}
+
+/* Edges */
+.dv-edge-line {
+  fill: none;
+  stroke: var(--c-text-faint, #8a929c);
+  stroke-width: 1.4;
+}
+
+.dv-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+  cursor: pointer;
+}
+
+.dv-kind-data-flow .dv-edge-line {
+  stroke: var(--c-text-muted, #5b636d);
+  stroke-width: 1.6;
+}
+
+.dv-kind-control-flow .dv-edge-line {
+  stroke: var(--c-text-muted, #5b636d);
+  stroke-dasharray: 6 3;
+}
+
+.dv-kind-tactical-verb .dv-edge-line {
+  stroke: var(--c-ok-ink, #2b8a3e);
+}
+
+.dv-derived .dv-edge-line {
+  stroke-width: 2.4;
+}
+
+.dv-collapsed .dv-edge-line {
+  stroke-dasharray: 2 3;
+}
+
+.dv-marker {
+  fill: var(--c-text-muted, #5b636d);
+  fill: context-stroke;
+}
+
+.dv-marker-ring {
+  fill: var(--c-canvas, #fff);
+  stroke: var(--c-text-muted, #5b636d);
+  stroke: context-stroke;
+  stroke-width: 1.5;
+}
+
+.dv-junction {
+  fill: var(--c-text-muted, #5b636d);
+}
+
+.dv-edge-label rect {
+  fill: var(--c-canvas, #fff);
+  fill-opacity: 0.9;
+}
+
+.dv-edge-label text {
+  fill: var(--c-text-muted, #5b636d);
+}
+
+/* Selection and search */
+.dv-selected .dv-node-box,
+.dv-selected > .dv-container-box {
+  stroke: var(--c-accent-strong, #3b5bdb);
+  stroke-width: 3;
+}
+
+.dv-edge.dv-selected .dv-edge-line,
+.dv-edge.dv-incident .dv-edge-line {
+  stroke: var(--c-accent-strong, #3b5bdb);
+  stroke-width: 2.4;
+}
+
+.dv-edge-label.dv-selected text {
+  fill: var(--c-accent-ink, #1c3faa);
+  font-weight: 600;
+}
+
+.dv-dimming .dv-node:not(.dv-hit),
+.dv-dimming .dv-container:not(.dv-hit) > .dv-text,
+.dv-dimming .dv-edge:not(.dv-hit),
+.dv-dimming .dv-edge-label:not(.dv-hit) {
+  opacity: 0.25;
+}
+
+.dv-dimming .dv-node.dv-hit .dv-node-box {
+  stroke-width: 2.5;
+}

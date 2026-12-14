@@ -3,7 +3,7 @@ import { tokenizeBody } from './tokenizer.js';
 import { parseNodeStatement, extractLabelTokens } from './nodeParser.js';
 import { backArrowSpans, parseEdgeLine } from './edgeParser.js';
 import { parseSubgraphOpen } from './subgraphParser.js';
-import { isWritablePredicate } from '../rdf/emit.js';
+import { isWritablePredicate } from '../rdf/prefixes.js';
 
 /** Extracts the first ```mermaid fenced block from a markdown document. */
 export function extractMermaidBlock(markdown) {

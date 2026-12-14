@@ -101,7 +101,7 @@ const DOUBLE_CLICK_MS = 500;
 /** How far below and right of the pointer the hover tooltip sits, so it clears the cursor. */
 const TOOLTIP_OFFSET = 12;
 
-function flashEdgeError(host, message) {
+export function flashEdgeError(host, message) {
   let toast = host.querySelector('.edge-flash-error');
   if (!toast) {
     toast = document.createElement('div');
@@ -179,7 +179,7 @@ function reselectEdge(cy, data) {
  * the flash toast does: all it needs is the pointer's position within the host,
  * which `cxttap` already reports as `renderedPosition`.
  */
-function createContextMenu(host) {
+export function createContextMenu(host) {
   const menu = document.createElement('ul');
   menu.className = 'graph-context-menu';
   menu.hidden = true;
@@ -321,7 +321,7 @@ function createNodeTooltip(host) {
  * `onInput`, `onStep`, `onCommit` and `onClose` are the four things a find bar
  * can be asked for: narrow, walk the hits, take this one, give up.
  */
-function createSearchBar(host, { onInput, onStep, onCommit, onClose }) {
+export function createSearchBar(host, { onInput, onStep, onCommit, onClose }) {
   const bar = document.createElement('div');
   bar.className = 'graph-search';
   bar.hidden = true;

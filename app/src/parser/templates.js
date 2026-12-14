@@ -20,7 +20,7 @@
  * returns a provenance record per diagram for the emitter to write instead.
  */
 
-import { TEMPLATE_PREFIX } from '../rdf/emit.js';
+import { TEMPLATE_PREFIX } from '../rdf/prefixes.js';
 import { parseDiagram } from './index.js';
 import { tokenizeLine } from './tokenizer.js';
 import { parseNodeStatement, extractLabelTokens } from './nodeParser.js';

@@ -15,6 +15,7 @@
  * The selection is one element across the grid, so a bare key acts on one thing.
  */
 import { createGraphPane } from './graphPane.js';
+import { createDiagramPane, isDiagramLayout } from '../view/diagramPane.js';
 import { DEFAULT_LAYOUT_ID, gridShape, normalizeSteps } from './layouts.js';
 
 /** The key of the one cell of the merged view, which draws no graph of its own. */
@@ -26,6 +27,8 @@ export function createGraphPaneGrid(host, { onSelectionChange, prefs, ...paneOpt
   // key → { element, title, pane }, in drawing order.
   const cells = new Map();
   let activeKey = null;
+  // The last `update` input, redrawn when a layout change swaps the renderer.
+  let lastUpdate = null;
   // Set while the grid itself moves the selection, so the reports that causes are
   // not mistaken for the user's.
   let quiet = false;
@@ -61,7 +64,10 @@ export function createGraphPaneGrid(host, { onSelectionChange, prefs, ...paneOpt
     host.appendChild(element);
     // Capture, so the cell is active before cytoscape reports what the press did.
     canvas.addEventListener('mousedown', () => (activeKey = key), true);
-    const pane = createGraphPane(canvas, {
+    // The diagram view (docs/adr/0048-diagram-view-rewrite.md) answers the same
+    // calls, so the grid only has to pick the factory.
+    const createPane = isDiagramLayout(layoutId) ? createDiagramPane : createGraphPane;
+    const pane = createPane(canvas, {
       ...paneOptions,
       prefs,
       layoutId,
@@ -87,12 +93,13 @@ export function createGraphPaneGrid(host, { onSelectionChange, prefs, ...paneOpt
     return [...cells.values()].map((cell) => cell.pane).filter((pane) => pane.hasNode(iri));
   }
 
-  return {
+  const api = {
     /**
      * Redraws from `entries` (`{ name?, label?, model }[]`, one per cell) and returns
      * the first cell's render stats; the shell counts the split view itself.
      */
     update(entries, filterState, { anchorNode } = {}) {
+      lastUpdate = { entries, filterState };
       const keys = entries.map((entry) => entry.name ?? MERGED_KEY);
       for (const key of [...cells.keys()]) if (!keys.includes(key)) removeCell(key);
 
@@ -124,7 +131,15 @@ export function createGraphPaneGrid(host, { onSelectionChange, prefs, ...paneOpt
       return stats ?? { nodesShown: 0, nodesTotal: 0, edgesShown: 0, edgesTotal: 0 };
     },
     setLayout(id) {
+      const switchesRenderer = isDiagramLayout(id) !== isDiagramLayout(layoutId);
       layoutId = id;
+      if (switchesRenderer) {
+        // Cytoscape and the diagram view cannot share a cell: rebuild every cell
+        // with the other factory and redraw the last input.
+        for (const key of [...cells.keys()]) removeCell(key);
+        if (lastUpdate) api.update(lastUpdate.entries, lastUpdate.filterState);
+        return;
+      }
       for (const cell of cells.values()) cell.pane.setLayout(id);
     },
     setPrefs(next) {
@@ -192,4 +207,5 @@ export function createGraphPaneGrid(host, { onSelectionChange, prefs, ...paneOpt
       return null;
     },
   };
+  return api;
 }

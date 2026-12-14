@@ -2558,3 +2558,23 @@ had only been checked with unit tests.
   detours, which the counts underrate.
 - **`001-tutorial` never settles** within 30 s in the snapshot script; not yet
   investigated.
+
+## 2026-11-27 — Diagram view rewrite started (ADR 0048)
+
+- **The layout problems were structural, not tuning.** `cytoscape-elk` declares
+  every edge at the root and discards ELK's routes; four post-layout passes and
+  an A\* router then fought ELK. Fix: one geometry owner (elkjs, called directly,
+  orthogonal routing, edges in their lowest common container) and an SVG
+  renderer that draws its output unchanged.
+- **The pure transform was the reusable part.** `toCytoscapeElements` is pure and
+  tested; `view/transform.js` wraps it into a ViewSpec instead of copying it.
+- **Same pane API, new factory.** `view/diagramPane.js` mirrors `createGraphPane`,
+  so `graphPaneGrid.js` picks the factory by layout id and every chip, panel,
+  shortcut and split view works on both renderers during the transition.
+- **elkjs 0.9.3 has no `elk.json.edgeCoords`/`shapeCoords`** (added in 0.10).
+  `fromElk` makes coordinates absolute itself; a test checks every edge starts
+  and ends on its nodes.
+- **`layoutMetrics` is pure**, so the quality gate runs in vitest
+  (`test/view-layout.test.js`) over every example, with no browser.
+- **The dev container must be running** for Node: no host Node.js;
+  `d3sign-dev-1` was stopped this session, so the new tests are unrun.
