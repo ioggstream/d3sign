@@ -106,6 +106,10 @@ preferences from the keyboard — each chip prints its own chord (in the
 searchable filters, type to narrow, `Enter` toggles the listed ones, `Escape`
 cancels)
 ([docs/adr/0013-graph-view-controls.md](docs/adr/0013-graph-view-controls.md)).
+The mermaid preview pans by drag and zooms by wheel or its `+`, `−` and `Fit`
+buttons, and lays diagrams out with ELK unless their frontmatter sets
+`config.layout`
+([docs/adr/0050-mermaid-preview-pan-zoom-elk-default.md](docs/adr/0050-mermaid-preview-pan-zoom-elk-default.md)).
 Another view, **SPARQL** (`Alt+Q`), queries the RDF document and the D3FEND
 ontology together, so questions the precomputed lookups cannot answer —
 transitive hardening through `rdfs:subClassOf*`, which artifacts have *no*

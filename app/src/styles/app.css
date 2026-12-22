@@ -525,6 +525,11 @@ main#app-grid.maximized .gutter-col { display: none; }
    --------------------------------------------------------------------------- */
 
 #editor-host, #turtle-host, #mermaid-host { flex: 1; min-height: 0; overflow: auto; }
+/* The preview pans and zooms by transform (src/mermaidPreview/panZoom.js), so it
+   clips instead of scrolling. */
+#mermaid-host { position: relative; overflow: hidden; touch-action: none; cursor: grab; }
+#mermaid-host.is-panning { cursor: grabbing; }
+#mermaid-host:has(> .mermaid-error) { overflow: auto; cursor: auto; }
 /* Dark on purpose, and bounded like one deliberate object: the host carries the
    editor's own background so its chrome (the search panel, the empty space below
    the last line) does not sit on a white card. */
@@ -946,6 +951,21 @@ main#app-grid.maximized .gutter-col { display: none; }
   font-size: var(--fs-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.mermaid-viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.mermaid-zoom-bar {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-2);
+  display: flex;
+  gap: var(--s-1);
+  cursor: auto;
 }
 
 .diagram-list {

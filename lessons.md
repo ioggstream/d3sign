@@ -2612,3 +2612,19 @@ had only been checked with unit tests.
   drawn lines agree; `svgView` adds a `<title>` with id and class when the class
   line is dropped.
 - Full suite: 23 failed (same baseline), 1398 passed (+2 new tests).
+
+## 2026-12-22 — Mermaid preview pan/zoom, ELK by default (ADR 0050)
+
+- `mermaid.initialize({ layout: 'elk' })` sets the default; frontmatter
+  `config.layout` still overrides it. Mermaid 11.16 types it as `layout?: string`.
+- Pan/zoom is hand-written in `mermaidPreview/panZoom.js` (one CSS transform).
+  `d3-zoom` is in `node_modules` only through mermaid, so importing it would
+  rely on a transitive dependency.
+- The diagram `hash` is derived from the title, not the source, so it works as
+  the "same diagram, keep the view" key while the user types.
+- Mermaid writes `max-width` on the svg; with a transform doing the scaling it
+  must be removed and the viewBox size pinned, or the svg shrinks with the pane.
+- Full suite: 23 failed (same baseline), 1403 passed (+5 new tests).
+- **Chromium is no longer in `d3sign-dev-1`** (no `/usr/bin/chromium*`, no
+  puppeteer cache), so `scripts/snapshot.mjs` cannot run and the preview was not
+  screenshotted. The host has `/usr/bin/google-chrome` but no Node.

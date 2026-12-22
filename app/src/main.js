@@ -300,7 +300,8 @@ function renderSelectedPreview() {
   const source = selected ? (selected.expandedSource ?? selected.source) : '';
   // Render errors are reported inside the preview pane itself; the header lint
   // chip stays reserved for TriG/parser problems.
-  renderMermaidPreview(mermaidHost, source);
+  // The hash keys the pan/zoom: typing in the same diagram keeps the view.
+  renderMermaidPreview(mermaidHost, source, { key: selectedHash });
 }
 
 const defaultExample = examples.find((e) => e.name === '001-layers') ?? examples[0];
