@@ -149,6 +149,32 @@ describe('parseDiagram — ATT&CK sub-technique classes', () => {
   });
 });
 
+describe('parseDiagram — Font Awesome icons in labels', () => {
+  // d3sign has its own iconset: the first `fa:fa-x` of a label is dropped, the
+  // rest kept (docs/adr/0049-strip-fontawesome-icon-from-labels.md).
+  const nodeOf = (label) => parseDiagram(['graph', `w[${label}]`].join('\n')).nodes[0];
+
+  it('drops the first icon and keeps the class', () => {
+    expect(nodeOf('fa:fa-network-wired Web d3f:Server')).toMatchObject({
+      label: 'Web',
+      classes: ['d3f:Server'],
+    });
+  });
+
+  it('keeps any icon after the first', () => {
+    expect(nodeOf('fa:fa-a Web fa:fa-b').label).toBe('Web fa:fa-b');
+  });
+
+  it('drops the icon from a subgraph title', () => {
+    const ast = parseDiagram(['graph', 'subgraph s [fa:fa-cloud DC]', '  a[A d3f:Host]', 'end'].join('\n'));
+    expect(ast.subgraphs[0].label).toBe('DC');
+  });
+
+  it('leaves a token that only ends in fa:fa-', () => {
+    expect(nodeOf('sofa:fa-x').label).toBe('sofa:fa-x');
+  });
+});
+
 describe('parseDiagram — a property in a label is not a class', () => {
   // CLASS_TOKEN_RE cannot tell `d3f:has-location` from `d3f:PhysicalLocation` — both
   // are prefix:local-name — so the split asks the vocabulary projection which the

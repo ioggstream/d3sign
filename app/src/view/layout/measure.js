@@ -62,12 +62,13 @@ export function wrap(text, max = MAX_LINE_CHARS) {
  * The text lines a leaf node shows, top to bottom: its name (or id) in bold,
  * the id when a name is shown, the class, the location and the fold note.
  */
-export function nodeLines(node) {
+export function nodeLines(node, { nameOnly = false } = {}) {
   const lines = [];
   const name = node.name || node.displayId || node.id;
   for (const text of wrap(name)) lines.push({ text, bold: true, role: 'name' });
   if (node.name && node.displayId) lines.push({ text: node.displayId, role: 'id' });
-  if (node.rdfType) lines.push({ text: node.rdfType, role: 'type' });
+  // Name only (ADR 0015): the icon stands for the class; the class goes to hover.
+  if (node.rdfType && !nameOnly) lines.push({ text: node.rdfType, role: 'type' });
   if (node.location) lines.push({ text: node.location, role: 'location' });
   if (node.foldNote) lines.push({ text: node.foldNote, role: 'fold' });
   return lines;
@@ -78,8 +79,8 @@ export function nodeLines(node) {
  * right. Returns `{ width, height, lines, icon: { x, y, size }, textX, textY }`,
  * offsets relative to the box's top-left corner; `textY` is the first baseline.
  */
-export function nodeBox(node, measure = measureText) {
-  const lines = nodeLines(node);
+export function nodeBox(node, measure = measureText, opts = {}) {
+  const lines = nodeLines(node, opts);
   const textWidth = Math.max(...lines.map((l) => measure(l.text, NODE_FONT_SIZE, l.bold)));
   const textHeight = lines.length * LINE_HEIGHT;
   const height = Math.max(ICON_SIZE, textHeight) + 2 * PAD_Y;
@@ -100,9 +101,9 @@ export const TITLE_ICON_SIZE = 18;
  * Title band of a container: a small icon, then its name in bold and its class.
  * Returns `{ width, height, lines, icon, textX, textY }` like `nodeBox`.
  */
-export function containerTitle(node, measure = measureText) {
+export function containerTitle(node, measure = measureText, { nameOnly = false } = {}) {
   const lines = [{ text: node.name || node.displayId || node.id, bold: true, role: 'name' }];
-  if (node.rdfType) lines.push({ text: node.rdfType, role: 'type' });
+  if (node.rdfType && !nameOnly) lines.push({ text: node.rdfType, role: 'type' });
   const textX = PAD_X + TITLE_ICON_SIZE + 6;
   const textWidth = Math.max(...lines.map((l) => measure(l.text, NODE_FONT_SIZE, l.bold)));
   return {

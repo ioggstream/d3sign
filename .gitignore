@@ -132,7 +132,9 @@ dmypy.json
 .vscode/
 .idea/
 .cursor/
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*-workspace/
 
 # CI
 .gitlab-ci-local/

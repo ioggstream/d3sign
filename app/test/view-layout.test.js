@@ -16,6 +16,7 @@ import { buildGraphModel } from '../src/rdf/graphModel.js';
 import { toViewSpec } from '../src/view/transform.js';
 import { toElk, layoutView, STYLES } from '../src/view/layout/elkGraph.js';
 import { geometryMetrics } from '../src/view/layout/geometryMetrics.js';
+import { nodeLines, containerTitle } from '../src/view/layout/measure.js';
 
 let elk;
 beforeAll(async () => {
@@ -118,6 +119,27 @@ describe('toElk', () => {
       expect(near(e.points[0], geometry.nodes.get(e.source)), `${e.id} start`).toBe(true);
       expect(near(e.points.at(-1), geometry.nodes.get(e.target)), `${e.id} end`).toBe(true);
     }
+  });
+});
+
+describe('label detail "Name only" (ADR 0015)', () => {
+  const typed = { id: 'n', displayId: ':n', name: 'Web server', rdfType: 'd3f:Server', children: [] };
+  const roles = (lines) => lines.map((l) => l.role);
+
+  it('drops the class line from a leaf and a container title', () => {
+    expect(roles(nodeLines(typed))).toContain('type');
+    expect(roles(nodeLines(typed, { nameOnly: true }))).not.toContain('type');
+    expect(roles(containerTitle(typed).lines)).toContain('type');
+    expect(roles(containerTitle(typed, undefined, { nameOnly: true }).lines)).not.toContain('type');
+  });
+
+  it('sizes a leaf without the class line', () => {
+    const s = spec({ n: null }, []);
+    Object.assign(s.nodes.get('n'), typed, { id: 'n' });
+    const full = toElk(s).children[0];
+    const nameOnly = toElk(s, { nameOnly: true }).children[0];
+    expect(nameOnly.height).toBeLessThanOrEqual(full.height);
+    expect(nameOnly.width).toBeLessThanOrEqual(full.width);
   });
 });
 

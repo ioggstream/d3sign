@@ -34,6 +34,8 @@ export const DEFAULT_LAYOUT_PREFS = {
   edgeLabels: true,
   // Data-flow only: draw containers as plain nodes so the ranks run uninterrupted.
   flattenContainers: false,
+  // Label detail "Name only" (ADR 0015): no class line; the icon conveys it.
+  nameOnly: false,
   measure: measureText,
 };
 
@@ -120,7 +122,7 @@ export function toElk(spec, prefs = DEFAULT_LAYOUT_PREFS) {
   const build = (id) => {
     const node = spec.nodes.get(id);
     if (isParent(id)) {
-      const title = containerTitle(node, prefs.measure);
+      const title = containerTitle(node, prefs.measure, { nameOnly: prefs.nameOnly });
       const elk = {
         id,
         layoutOptions: {
@@ -134,7 +136,7 @@ export function toElk(spec, prefs = DEFAULT_LAYOUT_PREFS) {
       elkNodes.set(id, elk);
       return elk;
     }
-    const box = nodeBox(node, prefs.measure);
+    const box = nodeBox(node, prefs.measure, { nameOnly: prefs.nameOnly });
     const elk = { id, width: box.width, height: box.height };
     elkNodes.set(id, elk);
     return elk;
@@ -210,7 +212,9 @@ export function fromElk(result, spec, prefs = DEFAULT_LAYOUT_PREFS) {
         height: child.height,
         isContainer,
         depth,
-        ...(isContainer ? { title: containerTitle(node, prefs.measure) } : { box: nodeBox(node, prefs.measure) }),
+        ...(isContainer
+          ? { title: containerTitle(node, prefs.measure, { nameOnly: prefs.nameOnly }) }
+          : { box: nodeBox(node, prefs.measure, { nameOnly: prefs.nameOnly }) }),
       });
       visit(child, x, y, depth + 1);
     }

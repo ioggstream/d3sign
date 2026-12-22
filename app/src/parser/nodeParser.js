@@ -42,6 +42,16 @@ export const CLASS_TOKEN_RE = new RegExp(
 const TEMPLATE_TOKEN_RE = new RegExp(`(?<![\\w:])${TEMPLATE_PREFIX}:([A-Za-z][\\w-]*)`, 'g');
 
 /**
+ * A mermaid Font Awesome icon — `fa:fa-network-wired`
+ * (docs/adr/0049-strip-fontawesome-icon-from-labels.md).
+ *
+ * d3sign draws its own D3FEND-based icons, so the first icon of a label is
+ * removed from the d3sign label; any further one stays. No `g` flag on purpose:
+ * `String.replace` then removes only the first match. Add `g` to strip them all.
+ */
+export const FA_ICON_RE = /(?<![\w:])fa:fa-[\w-]+/;
+
+/**
  * Extracts class tokens, property tokens, template references and the remaining
  * free-text label from a chunk of text (a node's shape content, a subgraph title, or
  * a label attr).
@@ -66,6 +76,7 @@ export function extractLabelTokens(text) {
   const classes = tokens.filter((token) => !properties.includes(token));
   const templates = [...text.matchAll(TEMPLATE_TOKEN_RE)].map((m) => m[1]);
   const label = text
+    .replace(FA_ICON_RE, '')
     .replace(CLASS_TOKEN_RE, '')
     .replace(TEMPLATE_TOKEN_RE, '')
     .replace(/<br\s*\/?>/gi, ' ')

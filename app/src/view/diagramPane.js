@@ -174,6 +174,7 @@ export function createDiagramPane(host, options = {}) {
       spacing: prefs.nodeSpacing ?? 30,
       edgeLabels: prefs.edgeLabels ?? true,
       flattenContainers: Boolean(prefs.flattenContainers),
+      nameOnly: prefs.labelDetail === 'name',
       measure,
     };
   }

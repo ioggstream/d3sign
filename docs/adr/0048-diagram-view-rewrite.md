@@ -45,7 +45,10 @@ transform.
 
 - **D2 Sized boxes.** A node is a box sized from its label lines and icon
   before layout. ELK places labels inside or below that box, so labels need no
-  post-layout correction.
+  post-layout correction. *Label detail → Name only*
+  ([ADR 0015](0015-graph-visualization-preferences.md)) drops the class line
+  from leaves and container titles before sizing; the icon conveys the class
+  and a hover tooltip carries the id and class.
 
 - **D3 Two styles.**
 

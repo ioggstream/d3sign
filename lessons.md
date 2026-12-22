@@ -14,6 +14,7 @@ task. Add every new entry to one topic below.
 - [No command execution: report the gap](#2026-08-07--when-command-execution-is-unavailable-validate-through-editor-diagnostics-and-report-the-gap)
 - [Missing npm blocks runtime checks](#2026-08-08--ctrlcmd-click-should-mirror-hierarchy-lookup-and-missing-npm-blocks-runtime-verification)
 - [Measure before designing](#2026-08-10--measure-the-transformation-before-designing-around-it)
+- [Bun would not speed up the slow steps](#2026-12-14--bun-would-not-speed-up-the-slow-steps)
 - [The existing hack proved the rework cheap](#2026-08-07--the-existing-hack-was-the-proof-the-rework-was-cheap)
 - [A disabled feature hides bugs](#2026-08-13--a-disabled-feature-hides-the-bugs-in-the-code-that-would-have-run-it)
 - [A hook that writes nothing](#2026-09-11--files-were-modified-by-this-hook-from-a-hook-that-writes-nothing)
@@ -2578,3 +2579,36 @@ had only been checked with unit tests.
   (`test/view-layout.test.js`) over every example, with no browser.
 - **The dev container must be running** for Node: no host Node.js;
   `d3sign-dev-1` was stopped this session, so the new tests are unrun.
+
+## 2026-12-14 — Bun would not speed up the slow steps
+
+- **Measured in `d3sign-dev-1` (Node 24.20):** `vite build` 28 s (Rollup
+  bundling 26 s; the main chunk is 7.8 MB, mostly mermaid); `vitest run` 41 s
+  wall, with 176 s cumulative collect and 126 s prepare across workers. Tests:
+  23 failed, 1392 passed in 12 of 65 files.
+- **Bun only replaces the install step.** `vite build` stays Rollup and the
+  tests stay Vitest (`import.meta.glob`, `?raw`, `?url` need Vite transforms),
+  so the Bun runtime leaves both times about the same. A faster bundle needs
+  Vite's Rolldown bundler (Vite 7/8), not Bun.
+- **The SPA Dockerfile installs with pnpm and no lockfile**, while CI and the
+  vsix use `npm ci`. Moving to one lockfile is worth doing whichever package
+  manager wins.
+
+## 2026-12-22 — Font Awesome icons in labels
+
+- `extractLabelTokens()` drops the first `fa:fa-x` of a label (`FA_ICON_RE`,
+  no `g` flag); later icons stay. ADR 0049. Add `g` to strip them all.
+- `npx` is not on the host PATH; tests run in the dev container.
+- **Ran via `docker compose exec -T -w /code/app dev npx vitest run`** after the
+  user pointed at the container again. Full suite: 23 failed, 1396 passed. The
+  failures are the same 23 as the 2026-12-14 baseline (then 1392 passed); the 4
+  new parser tests account for the difference. Before writing "npx missing",
+  run `docker compose ps`.
+
+## 2026-12-22 — Name only in the diagram view
+
+- The ADR 0048 diagram view ignored `prefs.labelDetail`. `diagramPane.layoutPrefs()`
+  now passes `nameOnly`; `nodeBox`/`containerTitle` take it so measured size and
+  drawn lines agree; `svgView` adds a `<title>` with id and class when the class
+  line is dropped.
+- Full suite: 23 failed (same baseline), 1398 passed (+2 new tests).

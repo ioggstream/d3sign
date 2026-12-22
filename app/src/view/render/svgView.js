@@ -29,6 +29,15 @@ function el(name, attrs = {}, parent = null) {
   return node;
 }
 
+/**
+ * Hover text for a node whose class line is not drawn (Label detail "Name
+ * only", ADR 0015): its id and class. Null when the drawing already says both.
+ */
+function hiddenDetail(node, lines) {
+  if (!node.rdfType || lines.some((l) => l.role === 'type')) return null;
+  return [node.displayId || node.id, node.rdfType].join('\n');
+}
+
 /** `nodeColor` reads a Cytoscape element; this gives a ViewNode the same face. */
 const asElement = (node) => ({ data: (key) => node[key] });
 
@@ -214,6 +223,8 @@ export function createDiagramView(host, { onEvent = () => {} } = {}) {
       );
     }
     drawLines(g, title.lines, box.x + title.textX, box.y + title.textY);
+    const hover = hiddenDetail(node, title.lines);
+    if (hover) el('title', {}, g).textContent = hover;
     nodeEls.set(node.id, g);
   }
 
@@ -228,6 +239,8 @@ export function createDiagramView(host, { onEvent = () => {} } = {}) {
     if (icon) el('image', { href: icon, x: box.x + slot.x, y: box.y + slot.y, width: slot.size, height: slot.size }, g);
     else el('circle', { cx: box.x + slot.x + slot.size / 2, cy: box.y + slot.y + slot.size / 2, r: slot.size / 3, class: 'dv-dot' }, g);
     drawLines(g, box.box.lines, box.x + box.box.textX, box.y + box.box.textY);
+    const hover = hiddenDetail(node, box.box.lines);
+    if (hover) el('title', {}, g).textContent = hover;
     nodeEls.set(node.id, g);
   }
 
