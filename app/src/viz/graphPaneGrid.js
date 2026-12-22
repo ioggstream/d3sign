@@ -21,8 +21,11 @@ import { DEFAULT_LAYOUT_ID, gridShape, normalizeSteps } from './layouts.js';
 /** The key of the one cell of the merged view, which draws no graph of its own. */
 const MERGED_KEY = '';
 
-export function createGraphPaneGrid(host, { onSelectionChange, prefs, ...paneOptions } = {}) {
-  let layoutId = DEFAULT_LAYOUT_ID;
+export function createGraphPaneGrid(
+  host,
+  { onSelectionChange, prefs, layoutId: initialLayoutId = DEFAULT_LAYOUT_ID, ...paneOptions } = {},
+) {
+  let layoutId = initialLayoutId;
   let rotationSteps = 0;
   // key → { element, title, pane }, in drawing order.
   const cells = new Map();

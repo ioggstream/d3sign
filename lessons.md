@@ -2700,6 +2700,12 @@ had only been checked with unit tests.
 - Full suite: 23 failed (baseline), 1427 passed; then +1 `withIntrinsicSize`
   test, run in `product-logos.test.js` only (18 passed).
 
+## 2026-12-22 — WildFly product entry
+
+- No WildFly SVG in Devicon v2.18.0, Simple Icons 16.41.0, or the
+  wildfly/wildfly.org repository (PNG only). Entry added with
+  `devicon: null`, patterns `wildfly`, `jboss`; the user supplies `wildfly.svg`.
+
 ## 2026-12-22 — Tomcat product logo
 
 - Catalog entry `tomcat` (Devicon `tomcat/tomcat-original.svg`). `apache`
@@ -2707,3 +2713,21 @@ had only been checked with unit tests.
   Tomcat logo.
 - Hand-copying an SVG through Write padded decimals with zeros (`80.730`);
   diff the vendored file against the upstream bytes after writing.
+
+## 2026-12-22 — Panning the diagram view cleared the selection
+
+- A background drag ends with a `click`, which svgView.js reported as a
+  background select. Now a pointer that moved more than 4 screen px
+  (`isPanGesture`) sets a flag that drops the next click. `pointerdown` and
+  `pointercancel` reset the flag so a stale flag cannot swallow a real click.
+- `npx` is not on the assistant's PATH: the user runs vitest.
+
+## 2026-12-22 — Layout choice lost on reload
+
+- `graphPaneGrid.js` started from `DEFAULT_LAYOUT_ID` and nothing saved the
+  dropdown. Now `loadLayoutId`/`saveLayoutId` (graphPrefs.js) keep it under
+  `d3fend-graph:layout`, separate from the prefs so the View reset leaves it;
+  a saved id no longer offered falls back to the default.
+- The grid takes the initial `layoutId`, so the first cells use the right
+  factory (diagram vs cytoscape) with no rebuild.
+- Shell-based file edits (python heredoc) are blocked: use Edit/Write only.

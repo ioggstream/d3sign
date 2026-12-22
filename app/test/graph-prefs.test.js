@@ -19,9 +19,13 @@ let containerLabelBand;
 let containerLabelOffsetX;
 let CONTAINER_INSET;
 let drawnLabel;
+let loadLayoutId;
+let saveLayoutId;
 
 beforeAll(async () => {
   ({
+    loadLayoutId,
+    saveLayoutId,
     loadPrefs,
     savePrefs,
     normalizePrefs,
@@ -36,6 +40,24 @@ beforeAll(async () => {
 });
 
 beforeEach(() => stored.clear());
+
+describe('layout choice', () => {
+  const ids = ['diagram:architecture', 'elk-layered', 'breadthfirst'];
+
+  it('falls back when nothing was saved', () => {
+    expect(loadLayoutId(ids, 'elk-layered')).toBe('elk-layered');
+  });
+
+  it('round-trips a saved layout', () => {
+    saveLayoutId('diagram:architecture');
+    expect(loadLayoutId(ids, 'elk-layered')).toBe('diagram:architecture');
+  });
+
+  it('falls back when the saved layout is no longer offered', () => {
+    saveLayoutId('removed-layout');
+    expect(loadLayoutId(ids, 'elk-layered')).toBe('elk-layered');
+  });
+});
 
 describe('view preferences', () => {
   it('defaults when nothing was saved', () => {

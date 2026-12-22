@@ -132,6 +132,28 @@ export function savePrefs(prefs) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizePrefs(prefs)));
 }
 
+/**
+ * The layout dropdown's choice, kept under its own key rather than in the prefs
+ * object: the View popover's reset must not change the layout, and the valid ids
+ * come from two modules (viz/layouts.js and view/diagramPane.js) this one does not
+ * import.
+ */
+const LAYOUT_STORAGE_KEY = 'd3fend-graph:layout';
+
+/** The saved layout id when it is still on offer, else `fallback`. */
+export function loadLayoutId(validIds, fallback) {
+  try {
+    const saved = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    return validIds.includes(saved) ? saved : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveLayoutId(id) {
+  localStorage.setItem(LAYOUT_STORAGE_KEY, id);
+}
+
 /*
  * Container geometry. A compound node draws its label in a band across its top,
  * with the icon (when icons are on) to the label's left. Two consumers need the

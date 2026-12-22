@@ -51,7 +51,7 @@ import {
   GRAPHS_BULK_CHORDS,
 } from './graphVisibility.js';
 import { createFilterChip } from './filterChip.js';
-import { loadPrefs, savePrefs } from './graphPrefs.js';
+import { loadLayoutId, loadPrefs, saveLayoutId, savePrefs } from './graphPrefs.js';
 import { renderPrefsPanel } from './prefsPanel.js';
 import { LAYOUTS, DEFAULT_LAYOUT_ID } from './layouts.js';
 import { DIAGRAM_LAYOUTS } from '../view/diagramPane.js';
@@ -406,8 +406,14 @@ export function mountGraphView(host, shell) {
   }
 
   const store = new GraphStore();
+  // The last layout picked, restored on reload; an id no longer offered falls back.
+  const initialLayoutId = loadLayoutId(
+    [...DIAGRAM_LAYOUTS, ...LAYOUTS].map((layout) => layout.id),
+    DEFAULT_LAYOUT_ID,
+  );
   const graphPane = createGraphPaneGrid(cyHost, {
     prefs,
+    layoutId: initialLayoutId,
     // A double click or a menu action, never a left click: that one selects instead
     // (docs/adr/0008-show-node.md). The panel stays on what it was opened on — a
     // click elsewhere moves the selection, not the card
@@ -715,6 +721,7 @@ export function mountGraphView(host, shell) {
     const option = document.createElement('option');
     option.value = layout.id;
     option.textContent = layout.label;
+    option.selected = layout.id === initialLayoutId;
     diagramGroup.appendChild(option);
   }
   layoutSelect.appendChild(diagramGroup);
@@ -724,11 +731,14 @@ export function mountGraphView(host, shell) {
     const option = document.createElement('option');
     option.value = layout.id;
     option.textContent = layout.hierarchical ? layout.label : `${layout.label} (flat)`;
-    if (layout.id === DEFAULT_LAYOUT_ID) option.selected = true;
+    option.selected = layout.id === initialLayoutId;
     cytoscapeGroup.appendChild(option);
   }
   layoutSelect.appendChild(cytoscapeGroup);
-  layoutSelect.addEventListener('change', () => graphPane.setLayout(layoutSelect.value));
+  layoutSelect.addEventListener('change', () => {
+    saveLayoutId(layoutSelect.value);
+    graphPane.setLayout(layoutSelect.value);
+  });
 
   $('#rotate-cw').addEventListener('click', () => graphPane.rotate(1));
   $('#rotate-ccw').addEventListener('click', () => graphPane.rotate(-1));

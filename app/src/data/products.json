@@ -20,6 +20,7 @@
     { "id": "nginx", "label": "NGINX", "patterns": ["nginx"], "devicon": "nginx/nginx-original.svg" },
     { "id": "apache", "label": "Apache HTTP Server", "patterns": ["apache(?![ _-]?tomcat)", "httpd"], "devicon": "apache/apache-original.svg" },
     { "id": "tomcat", "label": "Apache Tomcat", "patterns": ["tomcat"], "devicon": "tomcat/tomcat-original.svg" },
+    { "id": "wildfly", "label": "WildFly", "patterns": ["wildfly", "jboss"], "devicon": null },
     { "id": "squid", "label": "Squid", "patterns": ["squid"], "devicon": null }
   ]
 }

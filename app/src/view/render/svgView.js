@@ -21,6 +21,13 @@ const CORNER = 6;
 const FIT_MARGIN = 24;
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 4;
+/** Screen pixels a pointer may move between down and up and still count as a click. */
+export const PAN_CLICK_TOLERANCE_PX = 4;
+
+/** Whether a pointer that moved (dx, dy) screen pixels panned rather than clicked. */
+export function isPanGesture(dx, dy) {
+  return Math.hypot(dx, dy) > PAN_CLICK_TOLERANCE_PX;
+}
 
 function el(name, attrs = {}, parent = null) {
   const node = document.createElementNS(SVG_NS, name);
@@ -178,7 +185,14 @@ export function createDiagramView(host, { onEvent = () => {} } = {}) {
     return { type: hit.dataset.type, id: hit.dataset.id };
   }
 
-  svg.addEventListener('click', (event) => onEvent({ action: 'select', ...eventTarget(event), event }));
+  // A pan ends with a click on the background: drop it, so panning keeps the selection.
+  let suppressClick = false;
+  svg.addEventListener('click', (event) => {
+    const panned = suppressClick;
+    suppressClick = false;
+    if (panned) return;
+    onEvent({ action: 'select', ...eventTarget(event), event });
+  });
   svg.addEventListener('dblclick', (event) => onEvent({ action: 'open', ...eventTarget(event), event }));
   svg.addEventListener('contextmenu', (event) => {
     event.preventDefault();
@@ -207,22 +221,33 @@ export function createDiagramView(host, { onEvent = () => {} } = {}) {
 
   let drag = null;
   svg.addEventListener('pointerdown', (event) => {
+    suppressClick = false;
     if (event.button !== 0 || event.target.closest('[data-id]')) return;
-    drag = { start: toDrawing(event.clientX, event.clientY), view: { ...view } };
+    drag = {
+      start: toDrawing(event.clientX, event.clientY),
+      client: { x: event.clientX, y: event.clientY },
+      view: { ...view },
+      moved: false,
+    };
     svg.setPointerCapture(event.pointerId);
   });
   svg.addEventListener('pointermove', (event) => {
     if (!drag) return;
+    if (!drag.moved && isPanGesture(event.clientX - drag.client.x, event.clientY - drag.client.y)) drag.moved = true;
     const p = toDrawing(event.clientX, event.clientY);
     view.x -= p.x - drag.start.x;
     view.y -= p.y - drag.start.y;
     applyView();
   });
   const endDrag = () => {
+    suppressClick = drag?.moved ?? false;
     drag = null;
   };
   svg.addEventListener('pointerup', endDrag);
-  svg.addEventListener('pointercancel', endDrag);
+  svg.addEventListener('pointercancel', () => {
+    drag = null;
+    suppressClick = false;
+  });
 
   function drawContainer(node, box, iconSet) {
     const color = nodeColor(asElement(node));
