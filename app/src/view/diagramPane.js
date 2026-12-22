@@ -15,12 +15,14 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import { toViewSpec } from './transform.js';
 import { layoutView, DIRECTIONS } from './layout/elkGraph.js';
 import { canvasMeasure } from './layout/measure.js';
+import { PRODUCT_CATALOG } from './productLogos.js';
 import { createDiagramView } from './render/svgView.js';
 import { createContextMenu, createSearchBar, flashEdgeError } from '../viz/graphPane.js';
 import { edgeMenuItems, nodeMenuItems } from '../viz/nodeMenu.js';
 import { matchNodes } from '../viz/nodeSearch.js';
 import { directionalFlow } from '../viz/pathFocus.js';
 import { loadIconSet } from '../viz/icons.js';
+import { timed, timedAsync } from '../profile.js';
 
 /** Layout ids the grid hands to this pane rather than to Cytoscape. */
 export const DIAGRAM_LAYOUTS = [
@@ -175,6 +177,7 @@ export function createDiagramPane(host, options = {}) {
       edgeLabels: prefs.edgeLabels ?? true,
       flattenContainers: Boolean(prefs.flattenContainers),
       nameOnly: prefs.labelDetail === 'name',
+      productCatalog: prefs.productLogos ? PRODUCT_CATALOG : null,
       measure,
     };
   }
@@ -186,13 +189,15 @@ export function createDiagramPane(host, options = {}) {
     const current = spec;
     let geometry;
     try {
-      geometry = await layoutView(elkInstance(), current, layoutPrefs());
+      geometry = await timedAsync(`layoutView ${style}`, () => layoutView(elkInstance(), current, layoutPrefs()));
     } catch (error) {
       if (token === runToken) flashEdgeError(host, `Layout failed: ${error.message ?? error}`);
       return;
     }
     if (token !== runToken) return;
-    view.render(current, geometry, { iconSet: prefs.nodeStyle === 'dot' ? null : iconSet, anchor });
+    timed('svg render', () =>
+      view.render(current, geometry, { iconSet: prefs.nodeStyle === 'dot' ? null : iconSet, anchor }),
+    );
     host.dataset.layouts = String(Number(host.dataset.layouts ?? 0) + 1);
     applyPathFocus();
     if (search) runSearch(search.query);
@@ -200,12 +205,14 @@ export function createDiagramPane(host, options = {}) {
 
   function rebuild({ anchorNode = null } = {}) {
     if (!lastInput) return null;
-    spec = toViewSpec(lastInput.model, lastInput.filterState, {
-      collapseArtifactPaths: prefs.collapseArtifactPaths,
-      orientByFlow: prefs.orientByFlow,
-      readsAsDataFlow: prefs.readsAsDataFlow,
-      locationView: prefs.locationView,
-    });
+    spec = timed('toViewSpec', () =>
+      toViewSpec(lastInput.model, lastInput.filterState, {
+        collapseArtifactPaths: prefs.collapseArtifactPaths,
+        orientByFlow: prefs.orientByFlow,
+        readsAsDataFlow: prefs.readsAsDataFlow,
+        locationView: prefs.locationView,
+      }),
+    );
 
     // Keep the selection on what it was, if it is still drawn.
     if (selected?.type === 'node') {

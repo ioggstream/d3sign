@@ -44,6 +44,10 @@ export const DEFAULT_PREFS = {
   // One size for all three, between the two.
   editorFontSize: 13,
   edgeLabels: true,
+  // Logos of products named in a node's label or id
+  // (docs/adr/0052-product-logos-on-node-labels.md). Off: it takes room and
+  // moves nodes, so the user opts in.
+  productLogos: false,
   // How a link is routed. A matter of taste by the second rule above — it changes how
   // links are drawn, never which of them exist — so it defaults to the curve the graph
   // has always drawn, and every other value is something the user goes looking for.

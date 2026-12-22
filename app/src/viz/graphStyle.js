@@ -8,6 +8,7 @@
 
 import { getParents } from '../editor/d3fendHierarchy.js';
 import { composeIconUri } from './icons.js';
+import { PRODUCT_CATALOG } from '../view/productLogos.js';
 import {
   CONTAINER_INSET,
   CONTAINER_LABEL_MAX_WIDTH,
@@ -256,12 +257,113 @@ export function endpointOffset([dx, dy]) {
   return `${dx}px ${dy}px`;
 }
 
+/** Product id → logo `data:` URI, from the bundled catalog; `buildStyle`'s default. */
+const LOGO_URI = new Map(PRODUCT_CATALOG.map((p) => [p.id, p.uri]));
+const LOGO_GAP = 2;
+
+/** Side of one product logo: about half a node, never under 10px. */
+export function logoSize(prefs) {
+  return Math.max(10, Math.round(prefs.nodeSize * 0.45));
+}
+
+/**
+ * How far a leaf's logo row reaches past its box, as `bounds-expansion`'s
+ * `[top, right, bottom, left]`. The row sits above the node and is centred on
+ * it, so it widens the box only when it is wider than the node.
+ */
+export function logoExpansion(count, prefs) {
+  const size = logoSize(prefs);
+  const row = count * size + (count - 1) * LOGO_GAP;
+  const side = Math.max(0, Math.ceil((row - prefs.nodeSize) / 2));
+  return [size + LOGO_GAP, side, 0, side];
+}
+
+/**
+ * The background layers of a node that draws product logos
+ * (docs/adr/0052-product-logos-on-node-labels.md): its D3FEND icon as the rule
+ * that would otherwise draw it does, then one layer per logo.
+ *
+ * Cytoscape's background properties are per-layer lists, so the icon has to be
+ * repeated here: a rule that set only the logos would replace it.
+ *
+ * A leaf's logos are a row centred above the node, drawn outside it
+ * (`containment: over`). A container's sit right-aligned in its label band, at
+ * the height of its icon.
+ */
+function logoLayers(ele, prefs, iconFor, logoUris) {
+  const isContainer = Boolean(ele.data('isContainer'));
+  const size = logoSize(prefs);
+  const layers = [];
+  const icon = prefs.nodeStyle === 'icon' ? iconFor(ele) : undefined;
+  if (icon && isContainer) {
+    const s = containerIconSize(prefs);
+    layers.push({
+      image: icon, fit: 'none', width: `${s}px`, height: `${s}px`,
+      x: `${CONTAINER_INSET}px`, y: `${CONTAINER_INSET}px`, dx: '0px', dy: '0px',
+      containment: 'inside', clip: 'none',
+    });
+  } else if (icon) {
+    layers.push({
+      image: icon, fit: 'contain', width: 'auto', height: 'auto',
+      x: '50%', y: '50%', dx: '0px', dy: '0px', containment: 'inside', clip: 'node',
+    });
+  }
+  const uris = (ele.data('products') ?? []).map((id) => logoUris.get(id)).filter(Boolean);
+  uris.forEach((uri, i) => {
+    const common = { image: uri, fit: 'none', width: `${size}px`, height: `${size}px`, clip: 'none' };
+    if (isContainer) {
+      layers.push({
+        ...common, x: '100%', y: `${CONTAINER_INSET}px`,
+        dx: `${-(CONTAINER_INSET + i * (size + LOGO_GAP))}px`, dy: '0px', containment: 'inside',
+      });
+    } else {
+      const shift = (i - (uris.length - 1) / 2) * (size + LOGO_GAP);
+      layers.push({
+        ...common, x: '50%', y: '0%', dx: `${shift}px`, dy: `${-(size + LOGO_GAP)}px`, containment: 'over',
+      });
+    }
+  });
+  return layers;
+}
+
+/** The stylesheet rule that draws product logos; see `logoLayers`. */
+function productLogoRule(prefs, iconFor, logoUris) {
+  const cache = new WeakMap();
+  const layersOf = (ele) => {
+    // Keyed on the element's data object, which cytoscape replaces when the data
+    // changes; the icon and logos are fixed for one stylesheet.
+    const key = ele.data();
+    if (!cache.has(key)) cache.set(key, logoLayers(ele, prefs, iconFor, logoUris));
+    return cache.get(key);
+  };
+  const list = (field) => (ele) => layersOf(ele).map((l) => l[field]);
+  return {
+    selector: 'node[products]',
+    style: {
+      'background-image': list('image'),
+      'background-fit': list('fit'),
+      'background-width': list('width'),
+      'background-height': list('height'),
+      'background-position-x': list('x'),
+      'background-position-y': list('y'),
+      'background-offset-x': list('dx'),
+      'background-offset-y': list('dy'),
+      'background-image-containment': list('containment'),
+      'background-clip': list('clip'),
+      // Opacity, smoothing and the rest are left out: a layer index a list does
+      // not reach takes the property's default, which is what every layer wants.
+      'bounds-expansion': (ele) =>
+        ele.data('isContainer') ? 0 : logoExpansion(ele.data('products').length, prefs),
+    },
+  };
+}
+
 /**
  * `iconSet` may be null (not yet fetched, or unreachable): every icon-mode rule
  * then resolves to no image, and the nodes stay coloured — the same fallback a
  * node whose class has no icon gets.
  */
-export function buildStyle(prefs, iconSet = null) {
+export function buildStyle(prefs, iconSet = null, logoUris = LOGO_URI) {
   const iconMode = prefs.nodeStyle === 'icon';
   const iconFor = iconResolver(iconSet);
   const containerIcon = containerIconSize(prefs);
@@ -399,6 +501,9 @@ export function buildStyle(prefs, iconSet = null) {
       },
     });
   }
+
+  // After both icon rules, which it repeats as its first layer.
+  if (prefs.productLogos && logoUris.size) style.push(productLogoRule(prefs, iconFor, logoUris));
 
   // A folded container stands for a whole subtree, and is drawn as a stack of
   // things rather than one: `ghost` puts an offset translucent copy of the node

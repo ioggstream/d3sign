@@ -4,7 +4,9 @@
  * screenshot to look at and the drawing-quality counts of src/viz/layoutMetrics.js
  * (docs/adr/0047-node-placement-and-link-routing.md).
  *
- *   node scripts/snapshot.mjs [--layout elk-layered,cose] [--baseline] [--file x.md ...] [example ...]
+ *   node scripts/snapshot.mjs [--layout elk-layered,cose] [--baseline] [--prefs '{"productLogos":true}'] [--file x.md ...] [example ...]
+ *
+ * `--prefs` seeds the View preferences (viz/graphPrefs.js) as JSON.
  *
  * `--file` draws a diagram from a Markdown file instead of the picker, named by the
  * file's base name. With neither files nor example names, every example in
@@ -12,7 +14,8 @@
  * example × layout writes `.snapshots/<example>-<layout>.png` and
  * `.snapshots/<example>-<layout>.metrics.json`, and prints one row of counts.
  * `--baseline` stores the counts in `.snapshots/baseline.json`; without it, the rows
- * show the change against that file when it exists.
+ * show the change against that file when it exists. `--hops` also writes
+ * `.snapshots/<example>-<layout>-hop.png`, zoomed 4× onto the first line jump.
  *
  * Needs `puppeteer-core` and a Chromium binary. The binary is taken from
  * `CHROMIUM_PATH`, else `/usr/bin/chromium-browser`, else `/usr/bin/chromium`.
@@ -37,10 +40,12 @@ const SETTLE_MS = 800;
 const TIMEOUT_MS = 30000;
 
 function parseArgs(argv) {
-  const args = { layouts: [DEFAULT_LAYOUT], baseline: false, diagrams: [] };
+  const args = { layouts: [DEFAULT_LAYOUT], baseline: false, hops: false, diagrams: [] };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--layout') args.layouts = argv[(i += 1)].split(',');
     else if (argv[i] === '--baseline') args.baseline = true;
+    else if (argv[i] === '--hops') args.hops = true;
+    else if (argv[i] === '--prefs') args.prefs = JSON.parse(argv[(i += 1)]);
     else if (argv[i] === '--file') {
       const file = path.resolve(argv[(i += 1)]);
       args.diagrams.push({ name: path.basename(file, '.md'), content: readFileSync(file, 'utf-8') });
@@ -145,6 +150,34 @@ const canvasClip = (page) =>
     return width > 0 && height > 0 ? { x, y, width, height } : null;
   });
 
+/**
+ * Zooms the first graph canvas 4× onto a line jump, or returns false when no link has
+ * one. A jump is drawn as seven segment points on a half circle
+ * (viz/linkRoutes.js `addHops`), so its centre is the middle one of the first run of
+ * seven points that all lie within two hop radii of each other.
+ */
+const zoomOnHop = (page) =>
+  page.evaluate(() => {
+    const host = [...document.querySelectorAll('.graph-cell-canvas')].find((c) => c.cy);
+    if (!host) return false;
+    const { cy } = host;
+    // Labels sit on the middle of a link, often right over a jump.
+    cy.edges().style('text-opacity', 0);
+    for (const edge of cy.edges('[segmentWeights]')) {
+      const points = edge.segmentPoints() ?? [];
+      for (let i = 0; i + 6 < points.length; i += 1) {
+        const run = points.slice(i, i + 7);
+        const near = run.every((p) => Math.hypot(p.x - run[0].x, p.y - run[0].y) <= 13);
+        if (!near) continue;
+        const centre = { x: (run[0].x + run[6].x) / 2, y: (run[0].y + run[6].y) / 2 };
+        const zoom = 4;
+        cy.viewport({ zoom, pan: { x: cy.width() / 2 - centre.x * zoom, y: cy.height() / 2 - centre.y * zoom } });
+        return true;
+      }
+    }
+    return false;
+  });
+
 function sumCounts(results) {
   const total = {};
   for (const { counts } of results) {
@@ -153,9 +186,15 @@ function sumCounts(results) {
   return total;
 }
 
-async function snapshot(browser, url, diagram, layout) {
+async function snapshot(browser, url, diagram, layout, hops = false, prefs = null) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
+  // View preferences (viz/graphPrefs.js) seeded before the app reads them.
+  if (prefs) {
+    await page.evaluateOnNewDocument((json) => {
+      localStorage.setItem('d3fend-graph:view-prefs', json);
+    }, JSON.stringify(prefs));
+  }
   // Loading an example asks before replacing unsaved work; there is none here.
   page.on('dialog', (dialog) => dialog.accept());
   await page.setViewport({ width: 1600, height: 1000 });
@@ -185,6 +224,11 @@ async function snapshot(browser, url, diagram, layout) {
   const drawings = await page.evaluate(readGeometry);
   const results = drawings.map(layoutMetrics);
   writeFileSync(path.join(OUT, `${key}.metrics.json`), JSON.stringify(results, null, 2));
+
+  if (hops && clip && (await zoomOnHop(page))) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await page.screenshot({ path: path.join(OUT, `${key}-hop.png`), clip });
+  }
   await context.close();
   return { key, counts: sumCounts(results) };
 }
@@ -221,7 +265,7 @@ async function main() {
     for (const diagram of args.diagrams) {
       for (const layout of args.layouts) {
         try {
-          const { key, counts } = await snapshot(browser, url, diagram, layout);
+          const { key, counts } = await snapshot(browser, url, diagram, layout, args.hops, args.prefs);
           printRow(key, counts, args.baseline ? null : baseline);
           recorded[key] = counts;
         } catch (error) {

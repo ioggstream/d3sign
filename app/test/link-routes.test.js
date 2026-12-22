@@ -1,6 +1,7 @@
 /**
- * How a link gets past the nodes in its way, and how that is handed to cytoscape
- * (src/viz/linkRoutes.js). Pure geometry: boxes in, attachments and two arrays out.
+ * How a link is drawn as a polyline, how its crossings jump, and how that is handed
+ * to cytoscape (src/viz/linkRoutes.js). Pure geometry: boxes in, polylines and two
+ * arrays out.
  *
  * The sign convention is the thing most worth pinning. Under `edge-distances:
  * endpoints` cytoscape places a segment at `vectorNormInverse * distance` off the
@@ -12,14 +13,14 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  clipSegment,
+  HOP_RADIUS,
+  addHops,
+  findCrossings,
+  fitLayoutRoute,
   laneOffsets,
-  linkRoute,
   naturalPath,
   offsetPolyline,
-  orthogonalRoute,
   projectRoute,
-  reverseRoute,
 } from '../src/viz/linkRoutes.js';
 
 /** A box as linkRoutes reads one: centre first. */
@@ -28,28 +29,6 @@ const box = (x, y, width = 40, height = 20) => ({ x, y, width, height });
 /** An endpoint whose body and occupied box are one and the same. */
 const end = (x, y, width = 40, height = 20) => ({ x, y, body: box(x, y, width, height), box: box(x, y, width, height) });
 
-/** The polyline cytoscape would draw for a projected route, in drawing coordinates. */
-function drawn(source, target, projected) {
-  const a = { x: source.x + projected.sourceEndpoint[0], y: source.y + projected.sourceEndpoint[1] };
-  const b = { x: target.x + projected.targetEndpoint[0], y: target.y + projected.targetEndpoint[1] };
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const length = Math.hypot(dx, dy);
-  const n = { x: -dy / length, y: dx / length };
-  const bends = projected.weights.map((w, i) => ({
-    x: a.x + dx * w + n.x * projected.distances[i],
-    y: a.y + dy * w + n.y * projected.distances[i],
-  }));
-  return [a, ...bends, b];
-}
-
-function hitsAny(points, boxes) {
-  for (let i = 0; i + 1 < points.length; i += 1) {
-    for (const b of boxes) if (clipSegment(points[i], points[i + 1], b)) return true;
-  }
-  return false;
-}
-
 function rightAngled(points) {
   for (let i = 0; i + 1 < points.length; i += 1) {
     const dx = Math.abs(points[i].x - points[i + 1].x);
@@ -57,13 +36,6 @@ function rightAngled(points) {
     if (dx > 0.05 && dy > 0.05) return false;
   }
   return true;
-}
-
-/** Routes, offsets and projects one link the way viz/graphPane.js does. */
-function draw(source, target, obstacles, options = {}) {
-  const { route } = linkRoute(source, target, obstacles, options);
-  if (!route) return null;
-  return drawn(source, target, projectRoute(source, target, offsetPolyline(route.points, options.lane ?? 0)));
 }
 
 describe('projectRoute', () => {
@@ -109,128 +81,26 @@ describe('offsetPolyline', () => {
 });
 
 describe('naturalPath', () => {
-  it('is the straight line for bezier links', () => {
-    expect(naturalPath(end(0, 0), end(100, 50), 'bezier')).toHaveLength(2);
+  it('is none for bezier links', () => {
+    expect(naturalPath(end(0, 0), end(100, 50), 'bezier')).toBeNull();
   });
 
-  it('turns halfway across the gap between the bodies for taxi links', () => {
+  it('runs from side to side and turns halfway across the gap for taxi links', () => {
     // Bodies 40 wide: the gap runs from x=20 to x=180, so the turn is at 100.
-    expect(naturalPath(end(0, 0), end(200, 50), 'round-taxi').slice(1, 3)).toEqual([
+    expect(naturalPath(end(0, 0), end(200, 50), 'round-taxi')).toEqual([
+      { x: 20, y: 0 },
       { x: 100, y: 0 },
       { x: 100, y: 50 },
+      { x: 180, y: 50 },
     ]);
   });
-});
 
-describe('linkRoute', () => {
-  it('leaves a link with a clear line alone', () => {
-    expect(linkRoute(end(0, 0), end(200, 0), [box(100, 100)])).toEqual({ route: null, blocked: false });
+  it('is one straight leg when the two nodes are level', () => {
+    expect(naturalPath(end(0, 0), end(200, 0), 'round-taxi')).toEqual([{ x: 20, y: 0 }, { x: 180, y: 0 }]);
   });
 
-  it('bends a link around a leaf node in its way, square at both ends', () => {
-    const source = end(0, 0);
-    const target = end(300, 0);
-    const obstacle = box(150, 0);
-    const points = draw(source, target, [obstacle], { clearance: 10 });
-    expect(points).not.toBeNull();
-    expect(hitsAny(points, [obstacle])).toBe(false);
-    expect(rightAngled(points)).toBe(true);
-  });
-
-  it('keeps a lane square too', () => {
-    const points = draw(end(0, 0), end(300, 40), [box(150, 20, 60, 60)], { clearance: 10, lane: 4 });
-    expect(rightAngled(points)).toBe(true);
-  });
-
-  it('checks the taxi path the reader sees, not the straight line', () => {
-    // The straight line from (0,0) to (200,100) crosses x=100 at y=50, clear of a box
-    // spanning y 80..90; the taxi path's vertical leg at x=100 runs right through it.
-    const obstacle = box(100, 85, 20, 10);
-    expect(linkRoute(end(0, 0), end(200, 100), [obstacle], { edgeStyle: 'bezier' }).route).toBeNull();
-    expect(linkRoute(end(0, 0), end(200, 100), [obstacle], { edgeStyle: 'round-taxi' }).route).not.toBeNull();
-  });
-
-  it('holds on to a route until the path is clear by a full clearance', () => {
-    // 9px off the line: inside the clearance, outside half of it.
-    const obstacle = box(100, 9, 40, 0);
-    expect(linkRoute(end(0, 0), end(200, 0), [obstacle], { clearance: 12 }).route).toBeNull();
-    expect(linkRoute(end(0, 0), end(200, 0), [obstacle], { clearance: 12, routed: true }).route).not.toBeNull();
-  });
-
-  it('routes a clear link when forced, which is how a taxi pair gets lanes', () => {
-    expect(linkRoute(end(0, 0), end(200, 0), [], { force: true }).route).not.toBeNull();
-  });
-
-  it('keeps a link between two nodes in one container inside it', () => {
-    const source = end(0, 0);
-    const target = end(300, 0);
-    const bounds = box(150, 0, 400, 160);
-    const points = draw(source, target, [box(150, 0, 40, 80)], { clearance: 10, bounds });
-    for (const point of points) {
-      expect(Math.abs(point.x - bounds.x)).toBeLessThanOrEqual(bounds.width / 2);
-      expect(Math.abs(point.y - bounds.y)).toBeLessThanOrEqual(bounds.height / 2);
-    }
-  });
-
-  it('reports a link it cannot route as blocked', () => {
-    const ring = [box(300, -60, 200, 20), box(300, 60, 200, 20), box(210, 0, 20, 140), box(390, 0, 20, 140)];
-    expect(linkRoute(end(0, 0), end(300, 0), ring, { clearance: 10 })).toEqual({ route: null, blocked: true });
-  });
-
-  it('never draws a routed link through an obstacle or off the right angle, whatever the arrangement', () => {
-    // A fixed pseudo-random sequence, so a failure is reproducible.
-    let seed = 7;
-    const random = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    };
-    let routed = 0;
-    for (let round = 0; round < 60; round += 1) {
-      const source = end(0, 0);
-      const target = end(400, Math.round(random() * 200 - 100));
-      const obstacles = Array.from({ length: 6 }, () =>
-        box(60 + random() * 280, random() * 300 - 150, 20 + random() * 40, 20 + random() * 40),
-      );
-      const points = draw(source, target, obstacles, { clearance: 8, lane: round % 3 === 0 ? 3 : 0 });
-      if (!points) continue;
-      routed += 1;
-      expect(hitsAny(points, obstacles)).toBe(false);
-      expect(rightAngled(points)).toBe(true);
-    }
-    // Otherwise the loop above could pass by never routing anything.
-    expect(routed).toBeGreaterThan(10);
-  });
-});
-
-describe('orthogonalRoute', () => {
-  it('prefers fewer bends over a marginally shorter path', () => {
-    const { points } = orthogonalRoute(end(0, 0), end(300, 0), [box(150, 0)], { clearance: 10 });
-    // Out, over, back: a detour round one box needs no more than four corners.
-    expect(points.length - 2).toBeLessThanOrEqual(4);
-  });
-
-  it('keeps the sides it was last routed through, so a drag does not flip it', () => {
-    // A box straight across the line: over the top and under the bottom cost the same.
-    const obstacle = box(150, 0, 40, 40);
-    const over = orthogonalRoute(end(0, 0), end(300, 0), [obstacle], { clearance: 10, prefer: { startDir: 3, endDir: 3 } });
-    const under = orthogonalRoute(end(0, 0), end(300, 0), [obstacle], { clearance: 10, prefer: { startDir: 1, endDir: 1 } });
-    expect(Math.min(...over.points.map((p) => p.y))).toBeLessThan(0);
-    expect(Math.max(...under.points.map((p) => p.y))).toBeGreaterThan(0);
-  });
-
-  it('avoids leaving downwards across the node’s own label when another side does as well', () => {
-    // Down then right, or right then down: one bend either way, and only the first
-    // crosses the label.
-    const labelled = { x: 0, y: 0, body: box(0, 0, 40, 20), box: box(0, 15, 60, 50) };
-    const { startDir } = orthogonalRoute(labelled, end(200, 300), [], { clearance: 10 });
-    expect(startDir).toBe(0);
-  });
-});
-
-describe('reverseRoute', () => {
-  it('swaps the ends and their sides', () => {
-    const route = { points: [{ x: 0, y: 0 }, { x: 1, y: 0 }], startDir: 0, endDir: 2 };
-    expect(reverseRoute(route)).toEqual({ points: [{ x: 1, y: 0 }, { x: 0, y: 0 }], startDir: 2, endDir: 0 });
+  it('leaves vertically when the vertical gap is the larger', () => {
+    expect(naturalPath(end(0, 0), end(10, 200), 'round-taxi')[0]).toEqual({ x: 0, y: 10 });
   });
 });
 
@@ -261,5 +131,139 @@ describe('laneOffsets', () => {
     // the two lanes land on opposite sides of the route.
     expect(offsets.get('a')).toBe(-5);
     expect(offsets.get('b')).toBe(-5);
+  });
+});
+
+describe('fitLayoutRoute', () => {
+  /** A leaf with a label below: body 40×20 at (x, y), occupied box 60 wide and 30 lower. */
+  const leaf = (x, y) => ({ x, y, body: box(x, y, 40, 20), box: box(x, y + 15, 60, 50) });
+
+  it('keeps a level route that already ends on the bodies', () => {
+    expect(fitLayoutRoute([{ x: 20, y: 0 }, { x: 180, y: 0 }], end(0, 0), end(200, 0))).toEqual([
+      { x: 20, y: 0 },
+      { x: 180, y: 0 },
+    ]);
+  });
+
+  it('keeps the bends of an orthogonal route', () => {
+    const route = fitLayoutRoute(
+      [{ x: 20, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }, { x: 180, y: 80 }],
+      end(0, 0),
+      end(200, 80),
+    );
+    expect(route).toEqual([{ x: 20, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 80 }, { x: 180, y: 80 }]);
+  });
+
+  it('starts on the body side when the label makes the box wider', () => {
+    const route = fitLayoutRoute([{ x: 30, y: 0 }, { x: 180, y: 0 }], leaf(0, 0), end(200, 0));
+    expect(route[0]).toEqual({ x: 20, y: 0 });
+  });
+
+  it('steps up to the body outside the box when the layout left level with the label', () => {
+    // y = 25 is below the body (which ends at 10) and inside the label.
+    const route = fitLayoutRoute(
+      [{ x: 30, y: 25 }, { x: 100, y: 25 }, { x: 100, y: 0 }, { x: 180, y: 0 }],
+      leaf(0, 0),
+      end(200, 0),
+    );
+    expect(route.slice(0, 3)).toEqual([{ x: 20, y: 10 }, { x: 38, y: 10 }, { x: 38, y: 25 }]);
+  });
+
+  it('shortens an end leg onto the body after a quarter turn left it off the side', () => {
+    // A 100×40 node turned: the route left its old right side, 50 out, now 50 above.
+    const wide = end(0, 0, 100, 40);
+    const route = fitLayoutRoute([{ x: 0, y: -50 }, { x: 0, y: -150 }], wide, end(0, -170));
+    expect(route[0]).toEqual({ x: 0, y: -20 });
+  });
+
+  it('refuses a route whose end is no longer on its node', () => {
+    // The source moved 50 to the right after the layout.
+    expect(fitLayoutRoute([{ x: 20, y: 0 }, { x: 180, y: 0 }], end(50, 0), end(200, 0))).toBeNull();
+  });
+
+  it('refuses a leg that is not right-angled', () => {
+    expect(fitLayoutRoute([{ x: 20, y: 0 }, { x: 180, y: 40 }], end(0, 0), end(200, 40))).toBeNull();
+  });
+
+  it('refuses a route leaving below a leaf, across its own label', () => {
+    expect(fitLayoutRoute([{ x: 0, y: 40 }, { x: 0, y: 100 }], leaf(0, 0), end(0, 110))).toBeNull();
+  });
+});
+
+describe('findCrossings', () => {
+  const horizontalLine = { id: 'h', points: [{ x: 0, y: 50 }, { x: 100, y: 50 }] };
+  const verticalLine = { id: 'v', points: [{ x: 40, y: 0 }, { x: 40, y: 100 }] };
+
+  it('makes the horizontal segment jump over the vertical one, in either order', () => {
+    for (const lines of [[horizontalLine, verticalLine], [verticalLine, horizontalLine]]) {
+      expect(findCrossings(lines)).toEqual([{ id: 'h', segIndex: 0, t: 0.4, point: { x: 40, y: 50 } }]);
+    }
+  });
+
+  it('counts no crossing where one line ends on the other, or where two share an end', () => {
+    const tee = { id: 't', points: [{ x: 40, y: 50 }, { x: 40, y: 100 }] };
+    const shared = { id: 's', points: [{ x: 0, y: 50 }, { x: 0, y: 0 }] };
+    expect(findCrossings([horizontalLine, tee])).toEqual([]);
+    expect(findCrossings([horizontalLine, shared])).toEqual([]);
+  });
+
+  it('counts no crossing between overlapping parallel legs', () => {
+    expect(findCrossings([horizontalLine, { id: 'p', points: [{ x: 20, y: 50 }, { x: 80, y: 50 }] }])).toEqual([]);
+  });
+
+  it('gives the segment index along the jumping polyline', () => {
+    const bent = { id: 'b', points: [{ x: 40, y: -20 }, { x: 40, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 50 }] };
+    const across = { id: 'a', points: [{ x: 20, y: -10 }, { x: 20, y: 30 }] };
+    expect(findCrossings([bent, across])).toEqual([{ id: 'b', segIndex: 1, t: 0.5, point: { x: 20, y: 0 } }]);
+  });
+});
+
+describe('addHops', () => {
+  const line = [{ x: 0, y: 50 }, { x: 100, y: 50 }];
+  const crossingAt = (x, segIndex = 0, length = 100) => ({ segIndex, t: x / length, point: { x, y: 50 } });
+
+  it('leaves a polyline with no crossing alone', () => {
+    expect(addHops(line, [])).toBe(line);
+  });
+
+  it('puts a half circle of the hop radius over the crossing, bumping up', () => {
+    const hopped = addHops(line, [crossingAt(40)]);
+    const arc = hopped.slice(1, -1);
+    expect(arc).toHaveLength(7);
+    expect(arc[0].x).toBeCloseTo(40 - HOP_RADIUS);
+    expect(arc[6].x).toBeCloseTo(40 + HOP_RADIUS);
+    for (const p of arc) {
+      expect(Math.hypot(p.x - 40, p.y - 50)).toBeCloseTo(HOP_RADIUS);
+      expect(p.y).toBeLessThanOrEqual(50 + 1e-9);
+    }
+    expect(arc[3]).toEqual({ x: expect.closeTo(40), y: expect.closeTo(50 - HOP_RADIUS) });
+    expect(hopped[0]).toEqual(line[0]);
+    expect(hopped[hopped.length - 1]).toEqual(line[1]);
+  });
+
+  it('bumps up whichever way the segment runs, and right on a vertical one', () => {
+    const backwards = addHops([{ x: 100, y: 50 }, { x: 0, y: 50 }], [{ segIndex: 0, t: 0.6, point: { x: 40, y: 50 } }]);
+    expect(Math.min(...backwards.map((p) => p.y))).toBeCloseTo(50 - HOP_RADIUS);
+    const down = addHops([{ x: 40, y: 0 }, { x: 40, y: 100 }], [{ segIndex: 0, t: 0.5, point: { x: 40, y: 50 } }]);
+    expect(Math.max(...down.map((p) => p.x))).toBeCloseTo(40 + HOP_RADIUS);
+    expect(Math.min(...down.map((p) => p.x))).toBeCloseTo(40);
+  });
+
+  it('shrinks a hop next to a rounded corner so it stays clear of it', () => {
+    // The corner at (100, 50) rounds 15 px off the leg; the crossing is 20 px before it.
+    const bent = [{ x: 0, y: 50 }, { x: 100, y: 50 }, { x: 100, y: 150 }];
+    const hopped = addHops(bent, [crossingAt(80)]);
+    const top = Math.min(...hopped.map((p) => p.y));
+    expect(top).toBeCloseTo(50 - 5);
+  });
+
+  it('shares the room between two close hops', () => {
+    const hopped = addHops(line, [crossingAt(40), crossingAt(48)]);
+    expect(Math.min(...hopped.map((p) => p.y))).toBeCloseTo(50 - 4);
+  });
+
+  it('skips a hop clamped below two pixels', () => {
+    const bent = [{ x: 0, y: 50 }, { x: 100, y: 50 }, { x: 100, y: 150 }];
+    expect(addHops(bent, [crossingAt(84)])).toEqual(bent);
   });
 });

@@ -58,6 +58,7 @@ import { DIAGRAM_LAYOUTS } from '../view/diagramPane.js';
 import { applyPanelFontSize, closeNodePanel, renderNodePanel } from './nodePanel.js';
 import { renderEdgePanel } from './edgePanel.js';
 import { renderSelectionBox } from './selectionBox.js';
+import { timed } from '../profile.js';
 
 const UNION_FILTER_KEY = '__union__';
 
@@ -516,7 +517,7 @@ export function mountGraphView(host, shell) {
     const anchorNode = pendingViewAnchor;
     pendingViewAnchor = null;
     const entries = splitByGraph ? splitModels : [{ model: currentModel }];
-    let stats = graphPane.update(entries, filterState, { anchorNode });
+    let stats = timed('graphPane.update', () => graphPane.update(entries, filterState, { anchorNode }));
     // A node drawn in two cells is still one node: the chips count the union, as
     // the merged view would draw it.
     if (splitByGraph) {
@@ -571,9 +572,11 @@ export function mountGraphView(host, shell) {
       store.replaceGraph(contribution.name, isVisible ? contribution.quads : []);
       if (isVisible && contribution.edgeComments) edgeComments.push(...contribution.edgeComments);
     }
-    currentModel = buildGraphModel(store, { edgeComments });
+    currentModel = timed('buildGraphModel', () => buildGraphModel(store, { edgeComments }));
     splitModels = splitByGraph
-      ? buildSplitModels(store, [...graphContributions.values()].filter((c) => visibleGraphs.has(c.name)))
+      ? timed('buildSplitModels', () =>
+          buildSplitModels(store, [...graphContributions.values()].filter((c) => visibleGraphs.has(c.name))),
+        )
       : [];
   }
 
@@ -612,7 +615,7 @@ export function mountGraphView(host, shell) {
     // absent from the document, and a graph the user is mid-way through retyping
     // would lose its hidden flag and pop back into view.
     visibleGraphs = loadVisibleGraphs([...graphContributions.keys()]);
-    syncModel();
+    timed('syncModel', syncModel);
     if (!keepFilters) {
       allPredicates = modelPredicates(currentModel);
       filterState = loadFilterState(UNION_FILTER_KEY, allPredicates);

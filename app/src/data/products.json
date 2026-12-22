@@ -1,0 +1,25 @@
+{
+  "$comment": "Product logos for the diagram view (docs/adr/0052-product-logos-on-node-labels.md). Order is drawing order. Each pattern is a JS regex source, matched case-insensitively against a node's label and mermaid id, and only where no letter touches it on either side: 'java' matches 'java-app' and 'Java17', not 'javascript'. 'devicon' is a path under Devicon's icons/ folder, fetched by scripts/fetch-product-icons.mjs into products/icons/<id>.svg; null means the SVG is supplied by hand.",
+  "products": [
+    { "id": "windows", "label": "Windows", "patterns": ["windows", "win(?:dows)?(?:server|srv)"], "devicon": "windows11/windows11-original.svg" },
+    { "id": "redhat", "label": "Red Hat", "patterns": ["red ?hat", "rhel"], "devicon": "redhat/redhat-original.svg" },
+    { "id": "ubuntu", "label": "Ubuntu", "patterns": ["ubuntu"], "devicon": "ubuntu/ubuntu-original.svg" },
+    { "id": "linux", "label": "Linux", "patterns": ["linux"], "devicon": "linux/linux-original.svg" },
+    { "id": "openshift", "label": "OpenShift", "patterns": ["openshift", "ocp"], "devicon": null },
+    { "id": "kubernetes", "label": "Kubernetes", "patterns": ["kubernetes", "k8s"], "devicon": "kubernetes/kubernetes-original.svg" },
+    { "id": "docker", "label": "Docker", "patterns": ["docker"], "devicon": "docker/docker-original.svg" },
+    { "id": "java", "label": "Java", "patterns": ["java", "jvm", "jdk", "jre"], "devicon": "java/java-original.svg" },
+    { "id": "python", "label": "Python", "patterns": ["python"], "devicon": "python/python-original.svg" },
+    { "id": "nodejs", "label": "Node.js", "patterns": ["node\\.?js"], "devicon": "nodejs/nodejs-original.svg" },
+    { "id": "mysql", "label": "MySQL", "patterns": ["mysql"], "devicon": "mysql/mysql-original.svg" },
+    { "id": "mariadb", "label": "MariaDB", "patterns": ["mariadb"], "devicon": "mariadb/mariadb-original.svg" },
+    { "id": "postgresql", "label": "PostgreSQL", "patterns": ["postgres(?:ql)?", "pgsql"], "devicon": "postgresql/postgresql-original.svg" },
+    { "id": "oracle", "label": "Oracle", "patterns": ["oracle"], "devicon": "oracle/oracle-original.svg" },
+    { "id": "mongodb", "label": "MongoDB", "patterns": ["mongo(?:db)?"], "devicon": "mongodb/mongodb-original.svg" },
+    { "id": "redis", "label": "Redis", "patterns": ["redis"], "devicon": "redis/redis-original.svg" },
+    { "id": "nginx", "label": "NGINX", "patterns": ["nginx"], "devicon": "nginx/nginx-original.svg" },
+    { "id": "apache", "label": "Apache HTTP Server", "patterns": ["apache(?![ _-]?tomcat)", "httpd"], "devicon": "apache/apache-original.svg" },
+    { "id": "tomcat", "label": "Apache Tomcat", "patterns": ["tomcat"], "devicon": "tomcat/tomcat-original.svg" },
+    { "id": "squid", "label": "Squid", "patterns": ["squid"], "devicon": null }
+  ]
+}

@@ -88,6 +88,7 @@ export function normalizePrefs(prefs) {
   if (!NODE_STYLES.includes(merged.nodeStyle)) merged.nodeStyle = DEFAULT_PREFS.nodeStyle;
   if (!LABEL_DETAILS.includes(merged.labelDetail)) merged.labelDetail = DEFAULT_PREFS.labelDetail;
   merged.edgeLabels = Boolean(merged.edgeLabels);
+  merged.productLogos = Boolean(merged.productLogos);
   // No migration hop, unlike `locationView` below: this key has never had another
   // name, so a payload without it simply takes the default.
   if (!EDGE_STYLES.includes(merged.edgeStyle)) merged.edgeStyle = DEFAULT_PREFS.edgeStyle;

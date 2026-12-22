@@ -15,6 +15,7 @@ task. Add every new entry to one topic below.
 - [Missing npm blocks runtime checks](#2026-08-08--ctrlcmd-click-should-mirror-hierarchy-lookup-and-missing-npm-blocks-runtime-verification)
 - [Measure before designing](#2026-08-10--measure-the-transformation-before-designing-around-it)
 - [Bun would not speed up the slow steps](#2026-12-14--bun-would-not-speed-up-the-slow-steps)
+- [Render pipeline profiling](#2026-12-22--render-pipeline-profiling)
 - [The existing hack proved the rework cheap](#2026-08-07--the-existing-hack-was-the-proof-the-rework-was-cheap)
 - [A disabled feature hides bugs](#2026-08-13--a-disabled-feature-hides-the-bugs-in-the-code-that-would-have-run-it)
 - [A hook that writes nothing](#2026-09-11--files-were-modified-by-this-hook-from-a-hook-that-writes-nothing)
@@ -104,6 +105,7 @@ task. Add every new entry to one topic below.
 - [Double-click a tab to maximize](#2026-10-02--double-click-a-tab-to-maximize-its-view)
 - [One key per view](#2026-10-03--one-key-per-view-and-the-cost-of-a-key-that-moves-things)
 - [Split view by graph (ADR 0046)](#2026-10-26--split-the-graph-view-by-named-graph-adr-0046)
+- [ELK routes with line jumps (ADR 0051)](#2026-12-22--elk-routes-with-line-jumps-replace-the-a-router-adr-0051)
 
 ### Build, data and CI
 
@@ -2628,3 +2630,80 @@ had only been checked with unit tests.
 - **Chromium is no longer in `d3sign-dev-1`** (no `/usr/bin/chromium*`, no
   puppeteer cache), so `scripts/snapshot.mjs` cannot run and the preview was not
   screenshotted. The host has `/usr/bin/google-chrome` but no Node.
+
+## 2026-12-22 — Render pipeline profiling
+
+- First reading blamed today's mermaid ELK default; the user redirected to the
+  whole per-edit pipeline. Every edit re-parses, re-emits, rebuilds the model,
+  replaces all Cytoscape elements, runs ELK, bands, overlap separation and the
+  orthogonal router, re-serialises TriG and re-renders mermaid, visible or not.
+- Router cost reading: `orthogonalRoute` grid is ~(2N)² points and each `open()`
+  scans N boxes, per searched pair. Not yet measured.
+- `linkRoutes.js` serves Cytoscape layouts only; Architecture/Data flow take
+  ELK's own ORTHOGONAL routes.
+- Added `app/src/profile.js` (on with `localStorage.d3signProfile = 1`), one
+  `console.table` per quiet period. Full suite: 23 failed (baseline), 1403 passed.
+- Measured (184 nodes, 245 edges): router 5.4 s, ELK layered 0.4 s, Architecture
+  elkjs 1.3 s. `mermaidPreview` rows are wall time spent queued behind the main
+  thread, not mermaid's own cost.
+- Router: closed-point masks + typed-array A\* state + allocation-free heap, same
+  routes (old module loaded from `git show HEAD:` as a data: URL and compared in
+  `node` in the container). 5–10× faster. Filling fresh typed arrays per search
+  cost more than the search; a generation stamp avoids it.
+- ELK layered routes are already in `edge.scratch('elk')` (elkjs mutates the input
+  graph); section coordinates are relative to `edge.container`. Adopted via
+  `adoptRoute`, A\* as fallback (ADR 0047 R-D11, R-D12). Full suite: 23 failed,
+  1414 passed. Not yet seen in a browser.
+
+## 2026-12-22 — ELK routes with line jumps replace the A\* router (ADR 0051)
+
+- User asked for Mermaid's ELK look. Mermaid 11.16 has line jumps in
+  `rendering-elements/lineJump.ts` (source readable from the swimlanes chunk's
+  `.map` in `node_modules/mermaid`); `layout-elk` draws ELK sections unchanged.
+- Cytoscape cannot draw an arc in an edge: a jump is 7 points on a half circle in
+  `round-segments`, which the 15 px corner rounding smooths. Confirmed on a 4×
+  zoom (`snapshot.mjs --hops`); labels hide jumps, so the zoom hides them.
+- A quarter turn turns positions but not node sizes, so a rotated ELK route ends
+  off the body: `attachOnBody` now lengthens or shortens the end leg.
+- Full suite: 23 failed (baseline), 1410 passed (A\* tests removed).
+- Chromium is back in `d3sign-dev-1`; snapshots run again.
+- Snapshots: under tiers the non-flow links get no ELK route and are drawn
+  straight. `003-network` (all links non-flow) goes from 0 to 75
+  `linkThroughNode`; `multi-site-platform` +23.
+
+## 2026-12-22 — Product logos on node labels (ADR 0052)
+
+- ADR 0051 was already taken by the link-routing ADR: check `docs/adr/` for
+  the next number before writing references.
+- `\b` fails on mermaid ids: `mysql01` and `db_mysql` have no word boundary
+  around `mysql`. Patterns are wrapped in `(?<![a-z])…(?![a-z])` instead.
+- Devicon v2.18.0 has no OpenShift and no Squid icon; both are `devicon: null`.
+- The fetch script writes files, so the user runs it; until then
+  `product-logos.test.js` fails "bundles an SVG for every Devicon product".
+
+## 2026-12-22 — Stray `~` in profile.js
+
+- `app/src/profile.js` began with `~/**`: `~` makes the comment the start of
+  an expression, so the browser reported `Unexpected token 'const'` at 11:1.
+  `node --check <file>` catches this class of error without a browser.
+
+## 2026-12-22 — Product logos in Cytoscape (ADR 0052)
+
+- A cytoscape label is plain text: logos are extra background layers. The
+  per-layer lists must repeat the D3FEND icon as layer 0, or the rule drops it.
+- `bounds-expansion` reaches `layoutDimensions` (via `boundingBox`), so ELK
+  reserves the logo row; `labelAnchorTransform` must add the top expansion.
+- Devicon SVGs have a viewBox and no `width`/`height`: cytoscape draws from the
+  intrinsic size and cropped them ("NGIN", "ORACI"). Fixed in `svgUri`.
+- `snapshot.mjs --prefs '{json}'` seeds the View preferences; test diagram in
+  `app/.snapshots/product-logos.md`.
+- Full suite: 23 failed (baseline), 1427 passed; then +1 `withIntrinsicSize`
+  test, run in `product-logos.test.js` only (18 passed).
+
+## 2026-12-22 — Tomcat product logo
+
+- Catalog entry `tomcat` (Devicon `tomcat/tomcat-original.svg`). `apache`
+  pattern is now `apache(?![ _-]?tomcat)` so "Apache Tomcat" shows only the
+  Tomcat logo.
+- Hand-copying an SVG through Write padded decimals with zeros (`80.730`);
+  diff the vendored file against the upstream bytes after writing.

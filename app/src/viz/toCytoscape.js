@@ -45,6 +45,8 @@
  * links so the header chips can show the effect of the active filters.
  */
 
+import { matchProducts, PRODUCT_CATALOG } from '../view/productLogos.js';
+
 /** The end of a link the payload would have to sit on for `flowRole` to hold. */
 function payloadEndOf(edge) {
   if (!edge.flowRole) return null;
@@ -693,6 +695,11 @@ export function toCytoscapeElements(model, filterState, viewOptions = {}) {
     // and a location is context around it. `label` staying the whole truth is what
     // lets `drawnLabel` decide whether to draw the pin at all.
     if (node.location) data.location = `📍 ${node.location}`;
+    // Products the label or id names, for the Product logos preference
+    // (docs/adr/0052-product-logos-on-node-labels.md). Set only when there is one,
+    // so `node[products]` selects exactly the nodes that draw logos.
+    const products = matchProducts(data, PRODUCT_CATALOG).map((p) => p.id);
+    if (products.length) data.products = products;
     // Whose plan this is, for `nodeColor` in viz/graphStyle.js — an attack is red
     // whatever branch it sits on. Set only when true, like `folded` and `foldable`.
     if (node.offensive) data.offensive = true;

@@ -7,17 +7,18 @@ import {
   normalizeSteps,
   rotatePoint,
   supportsFlowRoot,
+  supportsLayoutRoutes,
   supportsTierLayering,
 } from './layouts.js';
 import { TIER_FLOW_KINDS, layoutRoots, tierLayers } from './tierLayers.js';
 import {
+  addHops,
+  findCrossings,
+  fitLayoutRoute,
   laneOffsets,
-  linkRoute,
+  naturalPath,
   offsetPolyline,
-  pairGroups,
-  pairKey,
   projectRoute,
-  reverseRoute,
 } from './linkRoutes.js';
 import {
   PATH_FOCUS_DEPTH_CLASSES,
@@ -40,6 +41,7 @@ import { edgeMenuItems, nodeMenuItems } from './nodeMenu.js';
 import { matchNodes } from './nodeSearch.js';
 import { directionalFlow } from './pathFocus.js';
 import { anchoredViewport, nodeNearestCentre } from './viewAnchor.js';
+import { startTimer, stopTimer, timed } from '../profile.js';
 
 cytoscape.use(elk);
 
@@ -55,6 +57,8 @@ const LAYOUT_AFFECTING = [
   // And one more line on every located node is one more, for the same reason — plus
   // the box view reparents, which moves everything.
   'locationView',
+  // A logo row above a node is reserved room (bounds-expansion), so it moves nodes.
+  'productLogos',
 ];
 const PATH_FOCUS_DIRECTIONS = new Set(['outgoing', 'incoming']);
 const PATH_FOCUS_DIM_CLASS = 'path-focus-dim';
@@ -460,49 +464,34 @@ export function createGraphPane(host, {
     // A container's icon is taller than one line of label, so the band a container
     // needs can change the moment the icons land.
     applyContainerBands();
-    routeAllLinks();
+    drawLinks();
   });
 
   // Dragging a child changes the children's bounding box, and the band is measured
   // from it — without this the container keeps the height it had before the drag.
   cy.on('dragfree', 'node', () => {
     applyContainerBands();
-    // Every link, not only the dragged node's: the node dropped is an obstacle to
-    // any link at all.
-    routeAllLinks();
+    // Every link, not only the dragged node's: the links that moved cross others in
+    // new places, so every jump is worked out again.
+    drawLinks();
   });
 
-  // While the drag is still happening, only the links that are visibly moving.
-  // Re-routing the whole drawing on every pointer move would be work for each pane
-  // of a split view (docs/adr/0046-split-view-by-graph.md); the drop catches the rest.
-  //
+  // A dragged node's links give up the layout's route for good and draw in their edge
+  // style until the next layout (docs/adr/0051-links-follow-elk-routes-with-line-jumps.md).
   // The containers around the dragged node count as moving: their boxes follow the
-  // child, and a route is stated against its two ends, so a container's links left
-  // alone would shear out of their right angles until the drop.
-  //
-  // Cytoscape emits `drag` once per dragged element — a container brings every
-  // descendant — so the events of one pointer move are gathered and routed once, in
-  // a microtask: that still runs before the next frame is drawn, which a frame
-  // callback would not, and a frame drawn with stale routes is a flicker.
-  let draggedNodes = null;
+  // child, and a polyline is stated against its two ends, so it would shear.
   cy.on('drag', 'node', (event) => {
     const moved = event.target.union(event.target.descendants()).union(event.target.ancestors());
-    if (draggedNodes) {
-      draggedNodes = draggedNodes.union(moved);
-      return;
-    }
-    draggedNodes = moved;
-    queueMicrotask(() => {
-      const nodes = draggedNodes;
-      draggedNodes = null;
-      routeLinks(nodes.connectedEdges());
-    });
+    const edges = moved.connectedEdges();
+    edges.forEach((edge) => layoutRoutes.delete(edge.id()));
+    edges.removeData('segmentWeights segmentDistances sourceEndpoint targetEndpoint');
   });
 
   /**
    * Rotates the drawing by `steps` quarter turns around its bounding-box centre.
    * Only childless nodes are moved: cytoscape derives a compound parent's box
-   * from its children, so moving the leaves carries the containers along.
+   * from its children, so moving the leaves carries the containers along. The
+   * layout's routes, and the positions they were captured at, turn with them.
    */
   function rotateBy(steps) {
     const turns = normalizeSteps(steps);
@@ -514,6 +503,10 @@ export function createGraphPane(host, {
         n.position(rotatePoint(n.position(), center, turns));
       });
     });
+    for (const [id, points] of layoutRoutes) {
+      layoutRoutes.set(id, points.map((p) => rotatePoint(p, center, turns)));
+    }
+    for (const [id, p] of capturedAt) capturedAt.set(id, rotatePoint(p, center, turns));
   }
 
   /** The box a node occupies, label and fold ghost included, as viz/linkRoutes.js reads one. */
@@ -534,94 +527,141 @@ export function createGraphPane(host, {
   }
 
   /**
-   * The sides each pair of nodes was last routed through, by `pairKey`, so the next
-   * routing keeps them and holds on to the route while the path is only just clear
-   * (viz/linkRoutes.js `orthogonalRoute`, `linkRoute`). Cleared by every layout,
-   * after which the old sides mean nothing.
+   * The routes the last layout drew itself, by edge id, as polylines from the edge's
+   * source to its target in drawing coordinates — ELK layered's orthogonal edge
+   * sections (layouts.js `supportsLayoutRoutes`). `drawLinks` draws one while it still
+   * fits the drawing (viz/linkRoutes.js `fitLayoutRoute`). A drag deletes the routes
+   * of the links it moves. Replaced by every layout.
    */
-  const lastRoutes = new Map();
+  let layoutRoutes = new Map();
 
   /**
-   * Bends the given links around the nodes in their way
-   * (docs/adr/0047-node-placement-and-link-routing.md), from the boxes as drawn — so the same
-   * call serves the end of a layout, a drag in progress and a rotation.
+   * Where each leaf stood when the layout's routes were captured, by node id. A leaf
+   * moved since — by the separation pass, say — no longer sits where its routes
+   * start, so its links are drawn in their edge style.
+   */
+  let capturedAt = new Map();
+
+  /**
+   * Reads ELK's edge sections off the scratch cytoscape-elk keeps per element. ELK
+   * writes its results into the graph it was given, and states each section relative
+   * to the edge's `container` (the root or a compound node), whose ELK position is
+   * itself relative to its parent; cytoscape-elk places nodes in the root's frame, so
+   * adding the container's absolute offset gives drawing coordinates.
    *
-   * What is in a link's way is every node except its two ends, the containers
-   * holding them (a link leaving a box crosses it on purpose) and what the ends
-   * contain (a link to a container reaches it over its children). Dimmed nodes
-   * count: a focus change must not re-shape the links. A link whose ends share a
-   * container is kept inside the innermost one.
+   * Only for `laidOut`, the edges this layout was given: one held back keeps the
+   * scratch of an earlier run. A rotation turns them afterwards (`rotateBy`).
+   */
+  function captureLayoutRoutes(laidOut) {
+    layoutRoutes = new Map();
+    capturedAt = new Map();
+    if (!supportsLayoutRoutes(layoutId)) return;
+    cy.nodes().filter((n) => n.isChildless()).forEach((n) => {
+      capturedAt.set(n.id(), { ...n.position() });
+    });
+    const offsetOf = (id) => {
+      let x = 0;
+      let y = 0;
+      for (let node = cy.getElementById(id); node.nonempty(); node = node.parent()) {
+        const k = node.scratch('elk');
+        if (!k || !Number.isFinite(k.x) || !Number.isFinite(k.y)) return null;
+        x += k.x;
+        y += k.y;
+      }
+      return { x, y };
+    };
+    laidOut.forEach((edge) => {
+      const k = edge.scratch('elk');
+      if (k?.sections?.length !== 1) return;
+      const [section] = k.sections;
+      const offset = !k.container || k.container === 'root' ? { x: 0, y: 0 } : offsetOf(k.container);
+      if (!offset) return;
+      const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint];
+      layoutRoutes.set(edge.id(), points.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y })));
+    });
+  }
+
+  /** Whether a leaf has moved since the layout's routes were captured. */
+  function movedSinceLayout(node) {
+    if (!node.isChildless()) return false;
+    const was = capturedAt.get(node.id());
+    if (!was) return true;
+    const { x, y } = node.position();
+    return Math.abs(x - was.x) > 0.5 || Math.abs(y - was.y) > 0.5;
+  }
+
+  /**
+   * Draws every link as a polyline where it can be one, with a half circle wherever
+   * two cross (docs/adr/0051-links-follow-elk-routes-with-line-jumps.md).
    *
-   * Links sharing a pair of nodes share one route, computed once from the lower id
-   * to the higher and travelled backwards by the links running the other way, then
-   * each moved into its own lane. Under `round-taxi` such links are routed even when
-   * clear, since cytoscape would draw them on top of each other; `bezier` spreads
-   * them itself.
+   * A link's polyline is, in order:
+   * - the route ELK layered drew for it, while it still fits the drawing and neither
+   *   end has moved since (viz/linkRoutes.js `fitLayoutRoute`);
+   * - under `round-taxi`, the path cytoscape's taxi style draws, moved into its own
+   *   lane when it shares a pair of nodes, since cytoscape would draw those on top of
+   *   each other;
+   * - none: the link is drawn by its edge style, and neither jumps nor is jumped.
    *
-   * Refused outright, because cytoscape draws them from its own geometry: a
-   * self-loop, and a link between a node and its own container.
+   * A taxi path with no lane and no jump is left to cytoscape, which draws the same
+   * thing. A self-loop and a link between a node and its own container get none.
    *
-   * The routes are worked out before anything is written: a node's box is read from
+   * Everything is worked out before anything is written: a node's box is read from
    * the compound bounds, which are not recomputed inside `cy.batch()`.
    */
-  function routeLinks(edges) {
-    if (edges.empty()) return;
+  function drawLinks() {
+    const start = startTimer();
     const nodes = cy.nodes(':visible');
     const boxes = new Map(nodes.map((node) => [node.id(), routeBox(node)]));
-    const clearance = Math.max(8, Math.round(prefs.nodeSpacing / 3));
     const records = cy
       .edges()
       .map((edge) => ({ id: edge.id(), source: edge.data('source'), target: edge.data('target') }));
-    const groups = pairGroups(records);
-    const lanes = laneOffsets(records, Math.max(4, Math.round(clearance / 3)));
-    const pairRoutes = new Map();
+    const taxi = prefs.edgeStyle === 'round-taxi';
+    const laneGap = Math.max(4, Math.round(prefs.nodeSpacing / 9));
+    const lanes = taxi ? laneOffsets(records, laneGap) : new Map();
 
-    const pairRoute = (low, high) => {
-      const key = pairKey(low.id(), high.id());
-      if (pairRoutes.has(key)) return pairRoutes.get(key);
-      const ends = low.union(high);
-      const exempt = new Set(ends.union(ends.ancestors()).union(ends.descendants()).map((n) => n.id()));
-      const obstacles = nodes.filter((node) => !exempt.has(node.id())).map((node) => boxes.get(node.id()));
-      const shared = low.ancestors().intersection(high.ancestors());
-      const innermost = shared.sort((a, b) => b.ancestors().length - a.ancestors().length)[0];
-      const previous = lastRoutes.get(key);
-      const { route } = linkRoute(routeEnd(low, boxes), routeEnd(high, boxes), obstacles, {
-        clearance,
-        bounds: innermost ? boxes.get(innermost.id()) : undefined,
-        edgeStyle: prefs.edgeStyle,
-        force: prefs.edgeStyle !== 'bezier' && (groups.get(key)?.length ?? 0) > 1,
-        routed: Boolean(previous),
-        prefer: previous,
-      });
-      if (route) lastRoutes.set(key, { startDir: route.startDir, endDir: route.endDir });
-      else lastRoutes.delete(key);
-      pairRoutes.set(key, route);
-      return route;
-    };
-
-    const drawn = edges.map((edge) => {
+    const polylines = [];
+    cy.edges(':visible').forEach((edge) => {
       const source = edge.source();
       const target = edge.target();
-      if (source.same(target)) return null;
-      if (source.ancestors().anySame(target) || target.ancestors().anySame(source)) return null;
-      if (!boxes.has(source.id()) || !boxes.has(target.id())) return null;
-
-      const forward = source.id() < target.id();
-      const route = forward ? pairRoute(source, target) : pairRoute(target, source);
-      if (!route) return null;
+      if (source.same(target)) return;
+      if (source.ancestors().anySame(target) || target.ancestors().anySame(source)) return;
+      if (!boxes.has(source.id()) || !boxes.has(target.id())) return;
       const from = routeEnd(source, boxes);
       const to = routeEnd(target, boxes);
+
+      const captured = layoutRoutes.get(edge.id());
+      const fitted = captured && !movedSinceLayout(source) && !movedSinceLayout(target)
+        ? fitLayoutRoute(captured, from, to)
+        : null;
+      if (fitted) {
+        polylines.push({ id: edge.id(), edge, from, to, points: fitted, own: true });
+        return;
+      }
+      const path = naturalPath(from, to, prefs.edgeStyle);
+      if (!path) return;
       // A lane moves the ends along the side they attach to, so it must stay on it.
       const room = Math.min(from.body.width, from.body.height, to.body.width, to.body.height) / 2 - 2;
       const wanted = lanes.get(edge.id()) ?? 0;
-      const lane = Math.sign(wanted) * Math.min(Math.abs(wanted), Math.max(0, room), clearance / 2);
-      const points = (forward ? route : reverseRoute(route)).points;
-      return projectRoute(from, to, offsetPolyline(points, lane));
+      const lane = Math.sign(wanted) * Math.min(Math.abs(wanted), Math.max(0, room));
+      polylines.push({ id: edge.id(), edge, from, to, points: offsetPolyline(path, lane), own: lane !== 0 });
     });
 
+    const hopsOf = new Map();
+    for (const crossing of findCrossings(polylines)) {
+      if (!hopsOf.has(crossing.id)) hopsOf.set(crossing.id, []);
+      hopsOf.get(crossing.id).push(crossing);
+    }
+    const drawn = new Map();
+    for (const line of polylines) {
+      const hops = hopsOf.get(line.id) ?? [];
+      if (!line.own && !hops.length) continue;
+      const route = projectRoute(line.from, line.to, addHops(line.points, hops));
+      if (route) drawn.set(line.id, route);
+    }
+
     cy.batch(() => {
-      edges.forEach((edge, i) => {
-        const route = drawn[i];
+      cy.edges().forEach((edge) => {
+        const route = drawn.get(edge.id());
         if (route) {
           edge.data({
             segmentWeights: route.weights,
@@ -634,11 +674,8 @@ export function createGraphPane(host, {
         }
       });
     });
-  }
-
-  /** Every link, for the end of a layout and anything else that moves the whole drawing. */
-  function routeAllLinks() {
-    routeLinks(cy.edges());
+    stopTimer('drawLinks', start,
+      `${drawn.size} polylines, ${hopsOf.size} with jumps, of ${cy.edges().length} edges`);
   }
 
   /**
@@ -791,13 +828,12 @@ export function createGraphPane(host, {
    */
   function runLayout(anchor = null) {
     const view = { rootId: flowRootId };
-    lastRoutes.clear();
     // What the layout is run over. Normally everything drawn; under tier layering the
     // non-flow links are held back, because a partition orders the tiers but an edge still
     // forces its target into a later one — a `db → standby` link would push the replica
-    // past the tier it was computed into. cytoscape-elk reads node positions back and
-    // nothing else, so the routing those links would have got is no loss, and they stay on
-    // screen either way: this is the layout's input, not the drawing's.
+    // past the tier it was computed into. They stay on screen either way: this is the
+    // layout's input, not the drawing's. They get no layout route
+    // (`captureLayoutRoutes`), so they are drawn in their edge style.
     let eles;
     if (supportsTierLayering(layoutId)) {
       const { nodes, edges } = drawnRecords();
@@ -813,17 +849,21 @@ export function createGraphPane(host, {
     }
 
     const layout = cy.layout({ ...layoutOptions(layoutId, prefs, view), ...(eles ? { eles } : {}) });
+    const layoutStart = startTimer();
     layout.one('layoutstop', () => {
-      rotateBy(rotationSteps);
+      stopTimer(`layout ${layoutId}`, layoutStart, `${cy.nodes().length} nodes`);
+      // Before anything moves a node: the routes are in the frame the layout left.
+      captureLayoutRoutes(eles ? eles.edges() : cy.edges());
+      timed('rotate', () => rotateBy(rotationSteps));
       // Before separating: the band is part of a container's box, so overlaps have
       // to be judged against the box that will actually be drawn.
-      applyContainerBands();
+      timed('applyContainerBands', applyContainerBands);
       // After the rotation, which turns the node boxes but not the labels inside
       // them — a drawing with no overlaps can gain some on a quarter turn.
-      separateOverlaps();
+      timed('separateOverlaps', separateOverlaps);
       // Last of all, because it reads the boxes as drawn and every pass above moves
       // them (viz/linkRoutes.js).
-      routeAllLinks();
+      drawLinks();
       if (!restoreAnchor(anchor)) cy.fit(undefined, 20);
       host.dataset.layouts = String(Number(host.dataset.layouts ?? 0) + 1);
     });
@@ -1249,12 +1289,14 @@ export function createGraphPane(host, {
       // rather than in setPrefs, which only restyles and relayouts
       // (docs/adr/0026-collapse-artifact-mediated-paths.md,
       // docs/adr/0035-improve-flow-discovery.md).
-      const { elements, stats } = toCytoscapeElements(model, filterState, {
-        collapseArtifactPaths: prefs.collapseArtifactPaths,
-        orientByFlow: prefs.orientByFlow,
-        readsAsDataFlow: prefs.readsAsDataFlow,
-        locationView: prefs.locationView,
-      });
+      const { elements, stats } = timed('toCytoscapeElements', () =>
+        toCytoscapeElements(model, filterState, {
+          collapseArtifactPaths: prefs.collapseArtifactPaths,
+          orientByFlow: prefs.orientByFlow,
+          readsAsDataFlow: prefs.readsAsDataFlow,
+          locationView: prefs.locationView,
+        }),
+      );
       // A node removed under the pointer never fires `mouseout`, so its cursor
       // would stick — and folding rebuilds the graph from under the pointer every
       // time, since the menu item is clicked while hovering the node it folds.
@@ -1269,8 +1311,10 @@ export function createGraphPane(host, {
       const selectedIds = cy.$('node:selected').map((node) => node.id());
       const selectedEdges = cy.$('edge:selected').map((edge) => edge.data());
       const anchor = captureAnchor(anchorNode);
-      cy.elements().remove();
-      cy.add(elements);
+      timed('cy replace elements', () => {
+        cy.elements().remove();
+        cy.add(elements);
+      });
       for (const id of selectedIds) cy.getElementById(id).select();
       for (const data of selectedEdges) reselectEdge(cy, data);
       // Fired even when the selection is unchanged: the node's own `folded` flag
@@ -1309,8 +1353,8 @@ export function createGraphPane(host, {
         // `min-height` from the sheet, so the bypass has to be written back.
         applyContainerBands();
         // The band may have moved a container's border, and the edge style decides
-        // which path a link is checked along (viz/linkRoutes.js `naturalPath`).
-        routeAllLinks();
+        // which links are polylines (viz/linkRoutes.js `naturalPath`).
+        drawLinks();
       }
     },
     /** The node a view-wide change should keep still; see `update`'s `anchorNode`. */
@@ -1340,9 +1384,9 @@ export function createGraphPane(host, {
       rotationSteps = normalizeSteps(rotationSteps + steps);
       rotateBy(steps);
       separateOverlaps();
-      // A turn alone would leave the routes right — the obstacles turn with the
-      // links — but the separation that follows it moves nodes on their own.
-      routeAllLinks();
+      // The layout's routes turn with the nodes (`rotateBy`); the separation that
+      // follows moves nodes on their own, and their links lose their routes.
+      drawLinks();
       cy.fit(undefined, 20);
     },
     /**

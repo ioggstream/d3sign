@@ -59,6 +59,12 @@ the text size of the info panels, and whether nodes are drawn as coloured dots o
 their D3FENDCore branch, except offensive techniques, which are red in both modes —
 D3FEND puts an ATT&CK technique on the same branch as the countermeasure against it
 ([docs/adr/0015-graph-visualization-preferences.md](docs/adr/0015-graph-visualization-preferences.md)).
+*Product logos* draws the logo of each product a node's label or mermaid id names
+(MySQL, Docker, Linux, …): above the node in the Cytoscape layouts, after its name
+in the diagram view. The products and
+their patterns are in [products.json](app/src/data/products.json); to add one,
+add an entry and run `node app/scripts/fetch-product-icons.mjs`
+([docs/adr/0052-product-logos-on-node-labels.md](docs/adr/0052-product-logos-on-node-labels.md)).
 One more preference there, off by default, reads a diagram that reifies its
 messages as message passing: an artifact whose whole presence in the graph is one
 producing link in and one consuming link out — an HTTP request, a database query,

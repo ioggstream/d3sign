@@ -6,6 +6,9 @@ Date: 2026-10-26
 
 Accepted
 
+R-D2, R-D3, R-D4, R-D9, R-D11 and R-D12 are superseded, and R-D6 and R-D8 amended,
+by [ADR 0051](0051-links-follow-elk-routes-with-line-jumps.md).
+
 Supersedes [ADR 0040](0040-route-links-around-containers.md). Amends
 [ADR 0045](0045-reads-as-data-flow.md) (R-C9). Consolidates the
 placement and routing requirements of ADRs
@@ -221,10 +224,35 @@ Requirement IDs are stable; cite them as `ADR 0047 R-B2`.
 - **R-D10** Link labels are not obstacles; cytoscape places them on the route.
   *(this ADR)*
 
+- **R-D11** **Adopt the layout's route before searching** (amended 2026-12-22).
+  A blocked link (R-D3) first tries the route ELK layered drew for it; A\* runs
+  only when that route does not fit. The route is read from the ELK edge
+  sections `cytoscape-elk` leaves in each edge's `scratch('elk')`, offset by the
+  edge's ELK `container`. It is adopted when:
+
+  - every leg is horizontal or vertical;
+  - each end leaves a side of its node's occupied box, and moves onto the body
+    on that side (R-D4). A left or right end level with a leaf's label steps
+    to the body's height 8 px outside the box. A bottom end below a label is
+    refused;
+  - no leg crosses an obstacle (R-D2), and no leg between the first and the
+    last crosses either end's own box.
+
+  None are captured for layouts other than ELK layered, for a rotated drawing,
+  or for links withheld from the layout under tiers (R-C6). A drag, a separation
+  pass or a rotation that breaks a route makes that link fall back to A\*.
+  Measured on a 184-node drawing: A\* took 5.4 s per layout, 190 searches.
+  *(this ADR)*
+
+- **R-D12** **A\* cost** (amended 2026-12-22). The closed grid points and leg
+  midpoints are computed once per search as masks over the grid, using the same
+  `strictlyInside` / `inside` tests as before, and the search state lives in
+  typed arrays reused between searches. Routes are identical to the per-point
+  version (`closedMask` tests, and a 60/181/300-node benchmark); the search is
+  5–10× faster. *(this ADR)*
+
 ## Rejected alternatives
 
-- **Replaying ELK's routes.** They are fixed at the end of a layout, a drag
-  carries them along stale, and the other layouts compute none. *(0040)*
 - **Exempting leaf nodes from routing**, for readability. A link that bends only
   when blocked (R-D3) gives the same readability without the crossings. *(0040)*
 - **A straight edge style.** Parallel links lie on top of each other. *(this ADR)*

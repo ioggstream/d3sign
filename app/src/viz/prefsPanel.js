@@ -232,6 +232,16 @@ export function renderPrefsPanel(host, prefs, onChange, { bulkHost } = {}) {
   edgeLabel.title = 'Predicate names along the links';
   addRow(list, 'prefs-row', edgeLabel);
 
+  // docs/adr/0052-product-logos-on-node-labels.md
+  const logoLabel = document.createElement('label');
+  const logoToggle = document.createElement('input');
+  logoToggle.type = 'checkbox';
+  logoToggle.checked = prefs.productLogos;
+  logoToggle.addEventListener('change', () => emit({ productLogos: logoToggle.checked }));
+  logoLabel.append(logoToggle, ' Product logos');
+  logoLabel.title = 'Logos of products named in the node label or id';
+  addRow(list, 'prefs-row', logoLabel);
+
   const edgeStyleField = selectField({
     label: 'Link shape',
     options: EDGE_STYLE_OPTIONS,

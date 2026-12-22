@@ -38,6 +38,22 @@ function hiddenDetail(node, lines) {
   return [node.displayId || node.id, node.rdfType].join('\n');
 }
 
+/**
+ * Product logos measure.js placed after the first text line
+ * (docs/adr/0052-product-logos-on-node-labels.md), in their own colours. Each
+ * carries the product's name as its tooltip.
+ */
+function drawLogos(group, logos, ox, oy) {
+  for (const logo of logos ?? []) {
+    const image = el(
+      'image',
+      { href: logo.uri, x: ox + logo.x, y: oy + logo.y, width: logo.size, height: logo.size, class: 'dv-logo', 'data-product': logo.id },
+      group,
+    );
+    el('title', {}, image).textContent = logo.label;
+  }
+}
+
 /** `nodeColor` reads a Cytoscape element; this gives a ViewNode the same face. */
 const asElement = (node) => ({ data: (key) => node[key] });
 
@@ -223,6 +239,7 @@ export function createDiagramView(host, { onEvent = () => {} } = {}) {
       );
     }
     drawLines(g, title.lines, box.x + title.textX, box.y + title.textY);
+    drawLogos(g, title.logos, box.x, box.y);
     const hover = hiddenDetail(node, title.lines);
     if (hover) el('title', {}, g).textContent = hover;
     nodeEls.set(node.id, g);
@@ -239,6 +256,7 @@ export function createDiagramView(host, { onEvent = () => {} } = {}) {
     if (icon) el('image', { href: icon, x: box.x + slot.x, y: box.y + slot.y, width: slot.size, height: slot.size }, g);
     else el('circle', { cx: box.x + slot.x + slot.size / 2, cy: box.y + slot.y + slot.size / 2, r: slot.size / 3, class: 'dv-dot' }, g);
     drawLines(g, box.box.lines, box.x + box.box.textX, box.y + box.box.textY);
+    drawLogos(g, box.box.logos, box.x, box.y);
     const hover = hiddenDetail(node, box.box.lines);
     if (hover) el('title', {}, g).textContent = hover;
     nodeEls.set(node.id, g);

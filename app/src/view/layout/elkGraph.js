@@ -20,6 +20,7 @@
  */
 
 import { nodeBox, containerTitle, measureText, LINE_HEIGHT, LABEL_FONT_SIZE } from './measure.js';
+import { matchProducts } from '../productLogos.js';
 
 export const STYLES = ['architecture', 'dataflow'];
 export const DIRECTIONS = ['RIGHT', 'DOWN', 'LEFT', 'UP'];
@@ -36,8 +37,15 @@ export const DEFAULT_LAYOUT_PREFS = {
   flattenContainers: false,
   // Label detail "Name only" (ADR 0015): no class line; the icon conveys it.
   nameOnly: false,
+  // Product logos (ADR 0052): the catalog to match labels against, or null for none.
+  productCatalog: null,
   measure: measureText,
 };
+
+/** Options for `nodeBox` / `containerTitle`: label detail and matched products. */
+function labelOptions(node, prefs) {
+  return { nameOnly: prefs.nameOnly, products: matchProducts(node, prefs.productCatalog) };
+}
 
 /** Layout options for the root graph, per style. */
 export function rootOptions(prefs) {
@@ -122,7 +130,7 @@ export function toElk(spec, prefs = DEFAULT_LAYOUT_PREFS) {
   const build = (id) => {
     const node = spec.nodes.get(id);
     if (isParent(id)) {
-      const title = containerTitle(node, prefs.measure, { nameOnly: prefs.nameOnly });
+      const title = containerTitle(node, prefs.measure, labelOptions(node, prefs));
       const elk = {
         id,
         layoutOptions: {
@@ -136,7 +144,7 @@ export function toElk(spec, prefs = DEFAULT_LAYOUT_PREFS) {
       elkNodes.set(id, elk);
       return elk;
     }
-    const box = nodeBox(node, prefs.measure, { nameOnly: prefs.nameOnly });
+    const box = nodeBox(node, prefs.measure, labelOptions(node, prefs));
     const elk = { id, width: box.width, height: box.height };
     elkNodes.set(id, elk);
     return elk;
@@ -213,8 +221,8 @@ export function fromElk(result, spec, prefs = DEFAULT_LAYOUT_PREFS) {
         isContainer,
         depth,
         ...(isContainer
-          ? { title: containerTitle(node, prefs.measure, { nameOnly: prefs.nameOnly }) }
-          : { box: nodeBox(node, prefs.measure, { nameOnly: prefs.nameOnly }) }),
+          ? { title: containerTitle(node, prefs.measure, labelOptions(node, prefs)) }
+          : { box: nodeBox(node, prefs.measure, labelOptions(node, prefs)) }),
       });
       visit(child, x, y, depth + 1);
     }

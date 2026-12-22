@@ -280,6 +280,16 @@ export function supportsTierLayering(id) {
 }
 
 /**
+ * Whether a layout routes the links as well as placing the nodes, so the links can be
+ * drawn along its routes (viz/linkRoutes.js `fitLayoutRoute`). Only ELK
+ * layered draws orthogonal edge sections; the other ELK algorithms draw straight
+ * ones and the cytoscape layouts none.
+ */
+export function supportsLayoutRoutes(id) {
+  return id === 'elk-layered';
+}
+
+/**
  * Centres a node's box on the coordinate the layout produced for it.
  *
  * Every layout here runs with `nodeDimensionsIncludeLabels`, so what each one
@@ -299,8 +309,15 @@ export function supportsTierLayering(id) {
 export function labelAnchorTransform(node, position) {
   const reserved = node.layoutDimensions({ nodeDimensionsIncludeLabels: true });
   // Horizontally a leaf's label is centred on it, so only the vertical extent
-  // disagrees.
-  return { x: position.x, y: position.y + node.outerHeight() / 2 - reserved.h / 2 };
+  // disagrees. A row of product logos above the node (`bounds-expansion`, ADR
+  // 0052) is part of the reserved box too, so the node sits that much lower.
+  return { x: position.x, y: position.y + node.outerHeight() / 2 - reserved.h / 2 + topExpansion(node) };
+}
+
+/** The top entry of a node's `bounds-expansion`, 0 when unstyled. */
+function topExpansion(node) {
+  const values = node.pstyle?.('bounds-expansion')?.pfValue;
+  return Array.isArray(values) ? (values[0] ?? 0) : 0;
 }
 
 function layoutEntry(id) {

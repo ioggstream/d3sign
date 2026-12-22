@@ -1,27 +1,17 @@
 /**
- * Where a link goes when a node is in its way, computed from the boxes actually
- * drawn (docs/adr/0047-node-placement-and-link-routing.md).
+ * How a link is drawn as a polyline, and how that is handed to cytoscape
+ * (docs/adr/0051-links-follow-elk-routes-with-line-jumps.md).
  *
- * A link drawn across a node makes the reader guess whether the node is one of its
- * ends. So every node is an obstacle — leaf or container — except the link's own two
- * ends, the containers holding them, and whatever the ends themselves contain. This
- * is the "layout, then route" split every connector tool makes (yEd, draw.io,
- * libavoid): the layout places boxes, and the route is computed afterwards from the
- * boxes as drawn, so it is the same feature under every layout and is recomputed
- * whenever the geometry changes.
+ * There is no router. A link takes the orthogonal route ELK layered drew for it while
+ * that route still fits the drawing (`fitLayoutRoute`); under `round-taxi` a link with
+ * no such route takes the path cytoscape's taxi style draws (`naturalPath`); every other
+ * link is left to its edge style. Where two polylines cross, one of them jumps over the
+ * other with a small half circle, as Mermaid's `lineJump.ts` draws them
+ * (`findCrossings`, `addHops`).
  *
- * A link whose drawn path is already clear gets no route at all, and keeps the
- * reader's edge-style preference. Only a blocked one is bent, along a right-angled
- * path found by A* over the orthogonal visibility grid: the lines through every
- * obstacle's edges, held off each box by a clearance. Each bend costs extra, so the
- * search prefers a path with few corners over a marginally shorter one.
- *
- * A route is attached to a point on a side of each end's body, not to its centre,
- * and handed to cytoscape as that point (`source-endpoint`, `target-endpoint`) plus
- * the bends as a weight along the line between the two points and a distance off it
- * (`edge-distances: endpoints`). Attaching on a side is what keeps the first and last
- * legs at right angles: a leg drawn from the centre could only be square while it
- * left exactly level with it, and links sharing a pair need to leave side by side.
+ * A polyline is handed to cytoscape as a point on each end (`source-endpoint`,
+ * `target-endpoint`) plus the bends as a weight along the line between the two points
+ * and a distance off it (`edge-distances: endpoints`), see `projectRoute`.
  *
  * Pure geometry: no cytoscape, nothing but points and boxes as
  * `{ x, y, width, height }`, centre first. An endpoint is `{ x, y, body, box }`: its
@@ -31,13 +21,17 @@
 
 const EPSILON = 1e-6;
 
-/** Right, down, left, up — y grows downwards, as on screen. */
-const DIRECTIONS = [
-  { x: 1, y: 0 },
-  { x: 0, y: 1 },
-  { x: -1, y: 0 },
-  { x: 0, y: -1 },
-];
+/** The radius of a line jump, in pixels. */
+export const HOP_RADIUS = 6;
+
+/** A jump clamped below this is not drawn: it would be a kink, not a half circle. */
+const MIN_HOP_RADIUS = 2;
+
+/** Cytoscape's `segment-radii` default: how far a rounded corner eats into each leg. */
+const CORNER_RADIUS = 15;
+
+/** Points on a jump's half circle, ends included: one every 30°. */
+const HOP_STEPS = 6;
 
 function round(value, digits) {
   const factor = 10 ** digits;
@@ -50,27 +44,12 @@ const top = (box) => box.y - box.height / 2;
 const bottom = (box) => box.y + box.height / 2;
 
 /** The same box with `margin` added on every side. */
-export function inflate(box, margin) {
+function inflate(box, margin) {
   return { x: box.x, y: box.y, width: box.width + margin * 2, height: box.height + margin * 2 };
 }
 
-function inside(point, box) {
-  return Math.abs(point.x - box.x) <= box.width / 2 && Math.abs(point.y - box.y) <= box.height / 2;
-}
-
-/** Inside and not on the border: a route may run along a box's edge, never through it. */
-function strictlyInside(point, box) {
-  return (
-    Math.abs(point.x - box.x) < box.width / 2 - EPSILON &&
-    Math.abs(point.y - box.y) < box.height / 2 - EPSILON
-  );
-}
-
-/**
- * Where the segment `from → to` enters and leaves `box`, as the two parameters
- * along it, or null when it never does. The slab clip every renderer uses.
- */
-export function clipSegment(from, to, box) {
+/** Whether the segment `from → to` enters `box`: the slab clip every renderer uses. */
+function clipSegment(from, to, box) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   let enter = 0;
@@ -83,132 +62,19 @@ export function clipSegment(from, to, box) {
     exit = Math.min(exit, Math.max(t1, t2));
     return true;
   };
-  if (!slab(dx, from.x, left(box), right(box))) return null;
-  if (!slab(dy, from.y, top(box), bottom(box))) return null;
-  return enter <= exit ? { enter, exit } : null;
+  if (!slab(dx, from.x, left(box), right(box))) return false;
+  if (!slab(dy, from.y, top(box), bottom(box))) return false;
+  return enter <= exit;
 }
 
 /** True when any leg of `points` passes through any of `boxes`. */
-export function polylineHits(points, boxes) {
+function polylineHits(points, boxes) {
   for (let i = 0; i + 1 < points.length; i += 1) {
     for (const box of boxes) {
       if (clipSegment(points[i], points[i + 1], box)) return true;
     }
   }
   return false;
-}
-
-/**
- * The path cytoscape draws for a link with no route, as a polyline between the two
- * positions.
- *
- * `bezier` is the straight line: a lone bezier link is drawn straight, and the curve
- * cytoscape gives parallel ones bows by a few pixels, which the clearance covers.
- * `round-taxi` mirrors `findTaxiPoints` in cytoscape's
- * renderer/base/coord-ele-math/edge-control-points.mjs with `taxi-direction: auto`
- * and `taxi-turn: 50%`: the axis is the one with the larger gap between the two
- * bodies, and the turn falls halfway across that gap.
- */
-export function naturalPath(source, target, edgeStyle) {
-  if (edgeStyle !== 'round-taxi' && edgeStyle !== 'taxi') return [source, target];
-  const gap = (delta, extent) =>
-    delta > 0 ? Math.max(delta - extent, 0) : Math.min(delta + extent, 0);
-  const pdx = target.x - source.x;
-  const pdy = target.y - source.y;
-  const dx = gap(pdx, (source.body.width + target.body.width) / 2);
-  const dy = gap(pdy, (source.body.height + target.body.height) / 2);
-  if (Math.abs(dx) > Math.abs(dy)) {
-    const turn = source.x + Math.sign(pdx) * (source.body.width / 2) + dx / 2;
-    return [source, { x: turn, y: source.y }, { x: turn, y: target.y }, target];
-  }
-  const turn = source.y + Math.sign(pdy) * (source.body.height / 2) + dy / 2;
-  return [source, { x: source.x, y: turn }, { x: target.x, y: turn }, target];
-}
-
-/** Sorted, de-duplicated coordinates. */
-function axis(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted.filter((value, i) => i === 0 || value !== sorted[i - 1]);
-}
-
-/**
- * A box's sides on whole pixels, rounded away from its middle — so no route jogs by
- * a fraction of a pixel, and a line along a side never ends up a fraction inside it.
- */
-const outerLeft = (box) => Math.floor(left(box));
-const outerRight = (box) => Math.ceil(right(box));
-const outerTop = (box) => Math.floor(top(box));
-const outerBottom = (box) => Math.ceil(bottom(box));
-
-/**
- * Where a route may leave `end`, one per side: the point on the body's side where
- * the link attaches, and the point a clearance outside the occupied box where it
- * joins the grid. The two are on one axis-aligned line through the position.
- *
- * Leaving downwards runs across a leaf's own label, so that side costs `labelCost`
- * when the occupied box reaches below the body.
- */
-function ports(end, clearance, labelCost) {
-  const { body, box } = end;
-  const x = Math.round(end.x);
-  const y = Math.round(end.y);
-  const labelBelow = bottom(box) > bottom(body) + 1;
-  const outer = inflate(box, clearance);
-  return [
-    { dir: 0, attach: { x: right(body), y }, exit: { x: outerRight(outer), y }, cost: 0 },
-    {
-      dir: 1,
-      attach: { x, y: bottom(body) },
-      exit: { x, y: outerBottom(outer) },
-      cost: labelBelow ? labelCost : 0,
-    },
-    { dir: 2, attach: { x: left(body), y }, exit: { x: outerLeft(outer), y }, cost: 0 },
-    { dir: 3, attach: { x, y: top(body) }, exit: { x, y: outerTop(outer) }, cost: 0 },
-  ];
-}
-
-/** A binary min-heap of `[priority, value]`, which is all A* needs. */
-class Heap {
-  constructor() {
-    this.items = [];
-  }
-
-  get size() {
-    return this.items.length;
-  }
-
-  push(priority, value) {
-    const items = this.items;
-    items.push([priority, value]);
-    let i = items.length - 1;
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (items[parent][0] <= items[i][0]) break;
-      [items[parent], items[i]] = [items[i], items[parent]];
-      i = parent;
-    }
-  }
-
-  pop() {
-    const items = this.items;
-    const head = items[0];
-    const last = items.pop();
-    if (items.length) {
-      items[0] = last;
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1;
-        const r = l + 1;
-        let smallest = i;
-        if (l < items.length && items[l][0] < items[smallest][0]) smallest = l;
-        if (r < items.length && items[r][0] < items[smallest][0]) smallest = r;
-        if (smallest === i) break;
-        [items[smallest], items[i]] = [items[i], items[smallest]];
-        i = smallest;
-      }
-    }
-    return head[1];
-  }
 }
 
 /** Drops every point that turns by nothing, keeping the two ends. */
@@ -227,152 +93,42 @@ export function simplify(points) {
 }
 
 /**
- * The shortest right-angled path from a side of `source` to a side of `target` that
- * keeps `clearance` off every obstacle, as `{ points, startDir, endDir }` — the
- * polyline from the source attachment to the target attachment, and the side each
- * end was left by — or null when there is none.
+ * The path cytoscape's `round-taxi` draws for a link, from a side of the source's body
+ * to a side of the target's, or null for any other edge style and for two bodies on
+ * the same spot.
  *
- * `bounds`, when given, is the container holding both ends: a link between two nodes
- * in one box must not leave the box to get there, so the grid stops at its border.
- *
- * `prefer`, when given, is the `{ startDir, endDir }` the link was last routed
- * through. Every other side costs a bend more, so while a node is dragged a link
- * keeps the sides it had instead of flipping between two routes of equal length.
- *
- * The grid is the orthogonal visibility graph: a vertical line through each obstacle's
- * left and right side and a horizontal one through its top and bottom, each held a
- * clearance off the box, plus the lines through the two endpoints. Any route that
- * avoids the boxes can be pushed onto those lines without getting longer, so
- * searching them alone loses nothing. The two ends' own boxes are obstacles too; the
- * route reaches them only through their ports.
+ * It mirrors `findTaxiPoints` in cytoscape's
+ * renderer/base/coord-ele-math/edge-control-points.mjs with `taxi-direction: auto`
+ * and `taxi-turn: 50%`: the axis is the one with the larger gap between the two
+ * bodies, and the turn falls halfway across that gap.
  */
-export function orthogonalRoute(source, target, obstacles, options = {}) {
-  const clearance = options.clearance ?? 12;
-  const bendPenalty = options.bendPenalty ?? 3 * clearance;
-  const { bounds, prefer } = options;
-
-  const blocking = [
-    ...obstacles.map((box) => inflate(box, clearance)),
-    inflate(source.box, clearance),
-    inflate(target.box, clearance),
-  ];
-  const startPorts = ports(source, clearance, bendPenalty);
-  const endPorts = ports(target, clearance, bendPenalty);
-  if (prefer) {
-    for (const port of startPorts) if (port.dir !== prefer.startDir) port.cost += bendPenalty;
-    for (const port of endPorts) if (port.dir !== prefer.endDir) port.cost += bendPenalty;
+export function naturalPath(source, target, edgeStyle) {
+  if (edgeStyle !== 'round-taxi' && edgeStyle !== 'taxi') return null;
+  const gap = (delta, extent) =>
+    delta > 0 ? Math.max(delta - extent, 0) : Math.min(delta + extent, 0);
+  const pdx = target.x - source.x;
+  const pdy = target.y - source.y;
+  const dx = gap(pdx, (source.body.width + target.body.width) / 2);
+  const dy = gap(pdy, (source.body.height + target.body.height) / 2);
+  if (Math.abs(dx) > Math.abs(dy)) {
+    const sign = Math.sign(pdx);
+    const turn = source.x + sign * (source.body.width / 2) + dx / 2;
+    return simplify([
+      { x: source.x + sign * (source.body.width / 2), y: source.y },
+      { x: turn, y: source.y },
+      { x: turn, y: target.y },
+      { x: target.x - sign * (target.body.width / 2), y: target.y },
+    ]);
   }
-
-  const xs = axis([
-    ...blocking.flatMap((box) => [outerLeft(box), outerRight(box)]),
-    ...startPorts.map((p) => p.exit.x),
-    ...endPorts.map((p) => p.exit.x),
+  const sign = Math.sign(pdy);
+  if (!sign) return null;
+  const turn = source.y + sign * (source.body.height / 2) + dy / 2;
+  return simplify([
+    { x: source.x, y: source.y + sign * (source.body.height / 2) },
+    { x: source.x, y: turn },
+    { x: target.x, y: turn },
+    { x: target.x, y: target.y - sign * (target.body.height / 2) },
   ]);
-  const ys = axis([
-    ...blocking.flatMap((box) => [outerTop(box), outerBottom(box)]),
-    ...startPorts.map((p) => p.exit.y),
-    ...endPorts.map((p) => p.exit.y),
-  ]);
-  const width = xs.length;
-  const nodeOf = (i, j) => j * width + i;
-  const pointOf = (node) => ({ x: xs[node % width], y: ys[Math.floor(node / width)] });
-
-  const open = (point) => {
-    if (bounds && !inside(point, bounds)) return false;
-    return !blocking.some((box) => strictlyInside(point, box));
-  };
-  const openCache = new Map();
-  const nodeOpen = (node) => {
-    if (!openCache.has(node)) openCache.set(node, open(pointOf(node)));
-    return openCache.get(node);
-  };
-
-  const portNodes = (list) =>
-    list.flatMap((port) => {
-      const node = nodeOf(xs.indexOf(port.exit.x), ys.indexOf(port.exit.y));
-      return nodeOpen(node) ? [{ ...port, node }] : [];
-    });
-  const starts = portNodes(startPorts);
-  const goals = new Map();
-  for (const port of portNodes(endPorts)) {
-    if (!goals.has(port.node)) goals.set(port.node, []);
-    goals.get(port.node).push(port);
-  }
-  if (!starts.length || !goals.size) return null;
-
-  const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-  const heuristic = (node) => distance(pointOf(node), target);
-
-  const best = new Map();
-  const parent = new Map();
-  const startOf = new Map();
-  const heap = new Heap();
-  for (const port of starts) {
-    const state = port.node * 4 + port.dir;
-    const cost = distance(port.attach, port.exit) + port.cost;
-    if (cost >= (best.get(state) ?? Infinity)) continue;
-    best.set(state, cost);
-    startOf.set(state, port);
-    heap.push(cost + heuristic(port.node), state);
-  }
-
-  let finish = null;
-  let finishCost = Infinity;
-  while (heap.size) {
-    const state = heap.pop();
-    const node = Math.floor(state / 4);
-    const dir = state % 4;
-    const cost = best.get(state);
-    if (cost + heuristic(node) >= finishCost) break;
-
-    for (const goal of goals.get(node) ?? []) {
-      // The last leg runs into the target against the port's own outward direction,
-      // so arriving any other way costs the turn onto it.
-      const inward = (goal.dir + 2) % 4;
-      const total =
-        cost + distance(goal.exit, goal.attach) + goal.cost + (dir === inward ? 0 : bendPenalty);
-      if (total < finishCost) {
-        finishCost = total;
-        finish = { state, goal };
-      }
-    }
-
-    const i = node % width;
-    const j = Math.floor(node / width);
-    const here = pointOf(node);
-    for (let next = 0; next < 4; next += 1) {
-      if (next === (dir + 2) % 4) continue;
-      const ni = i + DIRECTIONS[next].x;
-      const nj = j + DIRECTIONS[next].y;
-      if (ni < 0 || nj < 0 || ni >= width || nj >= ys.length) continue;
-      const neighbour = nodeOf(ni, nj);
-      if (!nodeOpen(neighbour)) continue;
-      const there = pointOf(neighbour);
-      // Both ends can sit on a box's border while the leg between them cuts across it.
-      if (!open({ x: (here.x + there.x) / 2, y: (here.y + there.y) / 2 })) continue;
-      const step = cost + distance(here, there) + (next === dir ? 0 : bendPenalty);
-      const nextState = neighbour * 4 + next;
-      if (step < (best.get(nextState) ?? Infinity)) {
-        best.set(nextState, step);
-        parent.set(nextState, state);
-        startOf.set(nextState, startOf.get(state));
-        heap.push(step + heuristic(neighbour), nextState);
-      }
-    }
-  }
-  if (!finish) return null;
-
-  const grid = [];
-  for (let state = finish.state; state !== undefined; state = parent.get(state)) {
-    grid.push(pointOf(Math.floor(state / 4)));
-  }
-  grid.reverse();
-  const start = startOf.get(finish.state);
-  return {
-    points: simplify([start.attach, ...grid, finish.goal.attach]),
-    startDir: start.dir,
-    endDir: finish.goal.dir,
-  };
 }
 
 /**
@@ -453,54 +209,212 @@ export function projectRoute(source, target, points) {
   };
 }
 
-/**
- * Whether the path the reader's edge style draws for a link crosses any obstacle.
- *
- * `margin` is how close counts as crossing. The caller passes a wider one for a link
- * that is routed already than for one that is not, so a link near the threshold does
- * not switch between the two shapes on every frame of a drag.
- */
-export function pathBlocked(source, target, obstacles, edgeStyle, margin) {
-  if (!obstacles.length) return false;
-  const near = obstacles.map((box) => inflate(box, margin));
-  return polylineHits(naturalPath(source, target, edgeStyle), near);
-}
+/** How far a layout's end point may sit off the occupied box and still be taken. */
+const FIT_SNAP = 6;
+
+/** How far outside the occupied box a layout route steps to reach the body's height. */
+const FIT_JOG = 8;
 
 /**
- * The route for one link, as `{ route, blocked }`: `route` is what `orthogonalRoute`
- * returns, or null when the link keeps the shape its edge style draws.
+ * How a layout route's end `point`, whose first leg runs to `next`, reaches `end`'s
+ * body: the points that replace `point`, from the attachment on the body outwards,
+ * or null when it does not leave a side of it.
  *
- * `{ route: null, blocked: false }` when that shape was clear. `{ route: null,
- * blocked: true }` when no right-angled path exists — a drawing too crowded, or an
- * end dragged on top of another node — and the link is drawn as the preference
- * draws it, since a plain line at least says where it goes.
- *
- * `force` routes a link whose shape is clear anyway: cytoscape draws links sharing
- * a pair on top of each other under `round-taxi`, and routing them is what gives
- * them lanes. `routed` says the link was routed last time, which widens the margin
- * the clear test uses (see `pathBlocked`).
+ * A layout measures a node by its occupied box, label included, so its routes end on
+ * that box; after a quarter turn, which turns positions but not node sizes, they end
+ * off it. The end leg is lengthened or shortened onto the body's side. On the left and
+ * right, a leg level with the body moves onto it as it is; one level with the label
+ * below steps up to the body's height just outside the box (a jog of FIT_JOG), since
+ * running straight in would cross the label. On the top and bottom the end moves only
+ * where box and body share that side: below a leaf, the leg would cross its own label.
  */
-export function linkRoute(source, target, obstacles, options = {}) {
-  const clearance = options.clearance ?? 12;
-  const margin = options.routed ? clearance : clearance / 2;
-  if (!options.force && !pathBlocked(source, target, obstacles, options.edgeStyle, margin)) {
-    return { route: null, blocked: false };
+function attachOnBody(point, next, end) {
+  const { body, box } = end;
+  const level = Math.abs(next.y - point.y) < EPSILON;
+  const plumb = Math.abs(next.x - point.x) < EPSILON;
+  const withinX = point.x >= left(body) - EPSILON && point.x <= right(body) + EPSILON;
+
+  if (level) {
+    const outwards = Math.sign(next.x - point.x);
+    const side = outwards > 0 ? right(body) : left(body);
+    const boxSide = outwards > 0 ? right(box) : left(box);
+    const offSide = (point.x - side) * outwards;
+    if (!outwards || offSide < -FIT_SNAP || (next.x - side) * outwards < EPSILON) return null;
+    if (point.y >= top(body) - EPSILON && point.y <= bottom(body) + EPSILON) {
+      return [{ x: side, y: point.y }];
+    }
+    // Level with the label: up (or down) to the body just outside the box, if the
+    // first leg is long enough to hold the step and the other end's.
+    if (point.y < top(box) - EPSILON || point.y > bottom(box) + EPSILON) return null;
+    if (Math.abs(next.x - point.x) < 2 * FIT_JOG) return null;
+    const y = Math.min(Math.max(point.y, top(body)), bottom(body));
+    const x = Math.max(point.x * outwards, boxSide * outwards) * outwards + outwards * FIT_JOG;
+    if ((next.x - x) * outwards < FIT_JOG) return null;
+    return [{ x: side, y }, { x, y }, { x, y: point.y }];
   }
-  const route = orthogonalRoute(source, target, obstacles, options);
-  return { route, blocked: !route };
+  if (plumb && withinX && next.y > point.y && Math.abs(bottom(box) - bottom(body)) <= FIT_SNAP &&
+    point.y >= bottom(body) - FIT_SNAP && next.y > bottom(body) + EPSILON) {
+    return [{ x: point.x, y: bottom(body) }];
+  }
+  if (plumb && withinX && next.y < point.y && Math.abs(top(box) - top(body)) <= FIT_SNAP &&
+    point.y <= top(body) + FIT_SNAP && next.y < top(body) - EPSILON) {
+    return [{ x: point.x, y: top(body) }];
+  }
+  return null;
 }
 
-/** A route travelled the other way, for the links of a pair that run backwards. */
-export function reverseRoute(route) {
-  return { points: [...route.points].reverse(), startDir: route.endDir, endDir: route.startDir };
+/**
+ * The route the layout drew — `points` from `source` to `target`, as ELK layered
+ * hands its orthogonal edge sections back — with its ends moved from the occupied box
+ * onto the body, or null when it no longer fits the drawing: a leg that is not
+ * right-angled, an end that is not on a side of its node (a container grown by its
+ * label band, say), or a middle leg through either end's own box.
+ */
+export function fitLayoutRoute(points, source, target) {
+  if (!points || points.length < 2) return null;
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (Math.abs(a.x - b.x) > EPSILON && Math.abs(a.y - b.y) > EPSILON) return null;
+  }
+  const route = simplify(points);
+  if (route.length < 2) return null;
+  const start = attachOnBody(route[0], route[1], source);
+  const end = attachOnBody(route[route.length - 1], route[route.length - 2], target);
+  if (!start || !end) return null;
+  const fitted = simplify([...start, ...route.slice(1, -1), ...[...end].reverse()]);
+  // Between its first and last legs, which leave the bodies, the route must keep out
+  // of both ends' own boxes: two jogs on one short leg would cross back.
+  const ownBoxes = [inflate(source.box, -1), inflate(target.box, -1)];
+  if (fitted.length > 3 && polylineHits(fitted.slice(1, -1), ownBoxes)) return null;
+  return fitted;
+}
+
+/** True when a segment runs more along x than along y; ties count as horizontal. */
+function horizontal(a, b) {
+  return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+}
+
+/**
+ * Where segments `a1 → a2` and `b1 → b2` cross, with the parameter along each, or
+ * null when they are parallel, miss, or only meet at an end of either: a link
+ * leaving the node another arrives at, or a T-junction, is no crossing.
+ */
+function segmentCrossing(a1, a2, b1, b2) {
+  const dxA = a2.x - a1.x;
+  const dyA = a2.y - a1.y;
+  const dxB = b2.x - b1.x;
+  const dyB = b2.y - b1.y;
+  const denom = dxA * dyB - dyA * dxB;
+  if (Math.abs(denom) < EPSILON) return null;
+  const dx = b1.x - a1.x;
+  const dy = b1.y - a1.y;
+  const tA = (dx * dyB - dy * dxB) / denom;
+  const tB = (dx * dyA - dy * dxA) / denom;
+  if (tA <= EPSILON || tA >= 1 - EPSILON || tB <= EPSILON || tB >= 1 - EPSILON) return null;
+  return { point: { x: a1.x + tA * dxA, y: a1.y + tA * dyA }, tA, tB };
+}
+
+/**
+ * Every crossing between `polylines` (`[{ id, points }]`), as
+ * `{ id, segIndex, t, point }` for the polyline that jumps.
+ *
+ * Mermaid's rule (`findEdgeIntersections` in
+ * mermaid/src/rendering-util/rendering-elements/lineJump.ts): of a horizontal and a
+ * vertical segment the horizontal one jumps; of two segments with the same
+ * orientation the later polyline does.
+ */
+export function findCrossings(polylines) {
+  const crossings = [];
+  for (let i = 0; i < polylines.length; i += 1) {
+    const a = polylines[i].points;
+    for (let j = i + 1; j < polylines.length; j += 1) {
+      const b = polylines[j].points;
+      for (let si = 0; si + 1 < a.length; si += 1) {
+        for (let sj = 0; sj + 1 < b.length; sj += 1) {
+          const hit = segmentCrossing(a[si], a[si + 1], b[sj], b[sj + 1]);
+          if (!hit) continue;
+          const aHorizontal = horizontal(a[si], a[si + 1]);
+          const onA = aHorizontal !== horizontal(b[sj], b[sj + 1]) && aHorizontal;
+          crossings.push(
+            onA
+              ? { id: polylines[i].id, segIndex: si, t: hit.tA, point: hit.point }
+              : { id: polylines[j].id, segIndex: sj, t: hit.tB, point: hit.point },
+          );
+        }
+      }
+    }
+  }
+  return crossings;
+}
+
+/** How much of the leg `points[i] → points[i + 1]` a rounded corner at `points[i]` takes. */
+function cornerCut(points, i) {
+  if (i <= 0 || i >= points.length - 1) return 0;
+  const before = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  const after = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
+  return Math.min(CORNER_RADIUS, before / 2, after / 2);
+}
+
+/**
+ * `points` with a half circle at each of `crossings` (this polyline's, from
+ * `findCrossings`), drawn as points every 30° along it. Cytoscape's `round-segments`
+ * rounds those corners, so the polygon reads as an arc.
+ *
+ * Mermaid's rules (`rewriteEdgePath`, `getArcSweepFlag`): a jump on a horizontal
+ * segment bumps up and one on a vertical segment bumps right, whichever way the
+ * segment runs. Its radius is clamped so it stays clear of the corners at either end
+ * of the segment and of the next jump; one clamped below MIN_HOP_RADIUS is skipped.
+ */
+export function addHops(points, crossings, radius = HOP_RADIUS) {
+  if (!crossings.length) return points;
+  const bySegment = new Map();
+  for (const crossing of crossings) {
+    if (!bySegment.has(crossing.segIndex)) bySegment.set(crossing.segIndex, []);
+    bySegment.get(crossing.segIndex).push(crossing);
+  }
+  const out = [points[0]];
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const a = points[i];
+    const b = points[i + 1];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const hops = (bySegment.get(i) ?? [])
+      .map((crossing) => ({ point: crossing.point, d: crossing.t * length, r: radius }))
+      .sort((p, q) => p.d - q.d);
+    if (hops.length && length > EPSILON) {
+      const u = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+      // Up on a horizontal segment, right on a vertical one (y grows downwards).
+      const n = horizontal(a, b) ? { x: 0, y: -1 } : { x: 1, y: 0 };
+      const from = cornerCut(points, i);
+      const to = length - cornerCut(points, i + 1);
+      for (const hop of hops) hop.r = Math.min(hop.r, hop.d - from, to - hop.d);
+      for (let k = 0; k + 1 < hops.length; k += 1) {
+        const half = (hops[k + 1].d - hops[k].d) / 2;
+        hops[k].r = Math.min(hops[k].r, half);
+        hops[k + 1].r = Math.min(hops[k + 1].r, half);
+      }
+      for (const { point, r } of hops) {
+        if (r < MIN_HOP_RADIUS) continue;
+        for (let step = 0; step <= HOP_STEPS; step += 1) {
+          const angle = (Math.PI * step) / HOP_STEPS;
+          out.push({
+            x: point.x - u.x * r * Math.cos(angle) + n.x * r * Math.sin(angle),
+            y: point.y - u.y * r * Math.cos(angle) + n.y * r * Math.sin(angle),
+          });
+        }
+      }
+    }
+    out.push(b);
+  }
+  return out;
 }
 
 /**
  * How far each link sharing its pair of nodes with another is shifted sideways, by
  * id. Links alone on their pair are left out.
  *
- * The lanes are centred on the shared route, `gap` apart. A link running the other
- * way round the pair travels its route backwards, so "to the right" points the
+ * The lanes are centred on the shared path, `gap` apart. A link running the other
+ * way round the pair travels its path backwards, so "to the right" points the
  * other way: its sign is flipped to land in its own lane rather than in a
  * neighbour's.
  */
